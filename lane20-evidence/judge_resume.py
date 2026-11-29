@@ -36,9 +36,8 @@ from __future__ import annotations
 import argparse
 import json
 import random
-import sys
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -54,7 +53,7 @@ load_dotenv(ROOT / ".env")
 # The daily free-tier quota reset observed in the halt header
 # (X-RateLimit-Reset: 1795996800000 = 2026-11-30T00:00:00Z). Hard gate: the
 # harness refuses to issue a judge call before this instant.
-QUOTA_RESET_UTC = datetime(2026, 11, 30, 0, 0, 0, tzinfo=timezone.utc)
+QUOTA_RESET_UTC = datetime(2026, 11, 30, 0, 0, 0, tzinfo=UTC)
 
 ARMS = ("after", "before")  # Arm B first (gate-critical), then Arm A
 
@@ -119,17 +118,17 @@ def load_state(arm: str) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
 
 def judge_complete(judge: JudgeClient, user: str, arm: str):
     """Mandatory 429 policy: wait 60 s, retry once; a second 429 propagates."""
-    kwargs = dict(
-        system=SYSTEM,
-        user=user,
-        response_schema=SCHEMA,
-        call_site="judge.m3b_entailment",
-        max_retries=1,
-        meta={"run": "lane20-resume", "arm": arm},
-    )
+    kwargs = {
+        "system": SYSTEM,
+        "user": user,
+        "response_schema": SCHEMA,
+        "call_site": "judge.m3b_entailment",
+        "max_retries": 1,
+        "meta": {"run": "lane20-resume", "arm": arm},
+    }
     try:
         return judge.complete(**kwargs)
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         if "429" not in str(exc):
             raise
         print(f"[429] arm={arm} waiting {WAIT_ON_429_SECONDS}s before single retry", flush=True)
@@ -167,7 +166,7 @@ def summarize(details: list[dict[str, Any]], pairs_drafted: int) -> dict[str, An
 
 def check() -> dict[str, Any]:
     """Validate state without any network call."""
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     report: dict[str, Any] = {
         "now_utc": now.isoformat(),
         "quota_reset_utc": QUOTA_RESET_UTC.isoformat(),
@@ -191,7 +190,7 @@ def check() -> dict[str, Any]:
 
 
 def run() -> dict[str, Any]:
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     if now < QUOTA_RESET_UTC:
         raise SystemExit(
             json.dumps(
@@ -288,7 +287,7 @@ def run() -> dict[str, Any]:
             break
 
     report = {
-        "run_at_utc": datetime.now(timezone.utc).isoformat(),
+        "run_at_utc": datetime.now(UTC).isoformat(),
         "quota_reset_utc": QUOTA_RESET_UTC.isoformat(),
         "model": "nvidia/nemotron-3-ultra-550b-a55b:free",
         "family": "nvidia (non-Gemini)",
