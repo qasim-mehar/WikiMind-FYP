@@ -1,0 +1,5 @@
+question: Which spectrometer does Station Alpha use?
+answer: Station Alpha uses the Orion-7 spectrometer [c-c86de3165534].
+sufficient: true
+verdict: PASS
+failures: 

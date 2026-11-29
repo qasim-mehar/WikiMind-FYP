@@ -1,0 +1,5 @@
+question: Who manages the lab where the spectrometer used by Station Beta was calibrated?
+answer: Station Beta uses the Vega-3 spectrometer, which was calibrated at South Lab [c-318260512e9a, c-2e906a4877db]. South Lab is managed by Dr. Omar Ruiz [c-89ad6577027a].
+sufficient: true
+verdict: PASS
+failures: 

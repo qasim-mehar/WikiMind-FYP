@@ -1,0 +1,5 @@
+question: Which spectrometer is used by the station that conducted the most trials?
+answer: The station that conducted the most trials is Station Delta, which conducted 21 trials [c-5f98fa05fa35]. Station Delta uses the Lyra-5 spectrometer [c-5e362ce5db2e].
+sufficient: true
+verdict: PASS
+failures: 

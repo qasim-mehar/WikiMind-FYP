@@ -1,0 +1,5 @@
+question: How many trials did Station Theta conduct?
+answer: Station Theta conducted 11 trials during the year 2023 [c-4118629525ca].
+sufficient: true
+verdict: PASS
+failures: 

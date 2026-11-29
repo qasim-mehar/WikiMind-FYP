@@ -29,3 +29,42 @@ Append-only record of anything irregular during the reasoning-repair lane.
 - **D-4 (probe work not reached).** Probe authoring, SHA256 freeze, baseline, repair and post-repair
   measurement were not performed. No accuracy numbers are claimed. `LANE19-HALT-REPORT.md` records
   the exact state and spend. Resume requires governance direction.
+
+## Resumption under the governance-authorized restart card
+
+- **D-5 (worktree isolation).** A dedicated worktree `../wikimind-l19` was created on
+  `lane/19-reasoning` before any action; the shared checkout was detached at the same tip so no
+  concurrent agent can switch my branch underneath me. Standing rule §10 / card §3 obeyed.
+- **D-6 (pre-flight state confirmed).** Before the first API call of the resumed session,
+  `verify_state.py` read `wikimind_l19_sandbox` and found **2 compiled units, 23 claims**
+  (6 documents, 6 channels, 27 nodes, 33 edges, 28 node_versions, 45 ledger_blocks). No rebuild.
+- **D-7 (resumed compile).** Only the 4 pending units were re-run; `compile_project`'s unit
+  short-circuit skipped the 2 committed ones. The judge proxy capped internal retries at one
+  provider attempt and calls were paced at 1 s. Result: 4 units seen, 39 claims committed,
+  **0 judge rejections, no HTTP 429**. Final sandbox: 6/6 units, 62 claims. Spend
+  `+$0.066474600000` on that run.
+- **D-8 (index).** 45 current node versions embedded into the sandbox (local embedder, $0 shadow).
+- **D-9 (probe freeze / pre-baseline correction).** `probes.json` was frozen before any answer was
+  generated. R16's `forbid` regex was corrected *before the first baseline call* so that a correct
+  "no spectrometer was calibrated in 2024" answer would not be rejected; the re-frozen digest is
+  `07f2dc39a6c0333397677a5098da9cf015de6e8582388e39b64c4473e09a7aa4`.
+- **D-10 (grader bug and transient 503).** The first baseline run scored 13 PASS / 2 FAIL / 1 ERROR.
+  R14's answer ("two retired stations") was marked FAIL because the grader only accepted the digit
+  `2`; R10 hit a transient Gemini 503/timeout. The grader was fixed to accept English number words
+  and a single 20 s orchestration retry was added for non-429 transient failures; the **entire
+  baseline was then re-run with the same corrected runner** so both arms use identical grading and
+  retry policy. Corrected baseline: 15 PASS / 1 FAIL / 0 ERROR. The single failure (R11) is a real
+  arithmetic error: the answer summed the trial counts to 97 instead of 107.
+- **D-11 (repair scope).** The repair is confined to `qa/`: new `qa/reasoning.py` plus a
+  default-off `reasoning_loop` parameter in `qa/pipeline.py`. The pinned `qa/prompts.py` is
+  byte-identical to the merge base, so no `PROMPT-CHANGELOG.md` is required. `compile/`,
+  `llm/cost.py`, `webapp/` and `migrations/` remain empty against the merge base `d362783`.
+- **D-12 (post arm, no 429).** The post arm completed all 16 probes with 0 ERROR. No HTTP 429 was
+  observed at any point in the resumed session, so the card's two-consecutive-429 STOP rule was
+  never triggered. The only transient provider failures were one Gemini 503 and one read timeout
+  during the corrected baseline; both were recovered by the single orchestration retry.
+- **D-13 (honest negative result).** Baseline 15 PASS / 1 FAIL (0.938); post 15 PASS / 1 FAIL
+  (0.938). The refinement fired (post used 57 ledger events vs 50 in baseline) but did not change
+  any verdict. The persistent failure is R11, where the drafter summed eight trial counts to 97
+  (baseline) and 96 (post) instead of 107. This is exactly the `PROJECT.md` §2 "live numeric
+  aggregation across many pages" residual gap. No number was tuned after seeing results.
