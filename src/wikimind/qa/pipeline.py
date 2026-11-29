@@ -34,6 +34,7 @@ from ..llm.cost import CostMeter
 from ..llm.errors import ResponseFormatError, WikiMindLLMError
 from ..llm.protocols import Embedder, LLMClient
 from ..prices import EMBED_MODEL
+from . import reasoning
 from .errors import AnswerFormatError, AnswerGenerationError, QARetrievalError
 from .prompts import (
     CALL_SITE_ANSWER,
@@ -521,14 +522,21 @@ def answer_question(
     claim_cap: int = DEFAULT_CLAIM_CAP,
     max_retries: int = QA_MAX_ATTEMPTS,
     hub_claim_ranking: bool = DEFAULT_HUB_CLAIM_RANKING,
+    reasoning_loop: bool = False,
 ) -> AnswerResult:
-    """Answer one question from the compiled graph using a single drafter call.
+    """Answer one question from the compiled graph.
 
     With ``hub_claim_ranking`` (the default), visited citation hubs join claim
     gathering with a nonzero match score and their attached claims are ranked
     by the metered local embedder at query time; no schema change, nothing
     persisted, deterministic (score, depth, id) ordering. Set it to ``False``
     to restore the W1-only retrieval path for A/B tests.
+
+    ``reasoning_loop`` is default-off and adds at most one extra metered
+    drafter call for enumeration/arithmetic questions. The pinned system
+    prompt is never modified; only the untrusted user block gains a generic
+    reasoning instruction (see :mod:`wikimind.qa.reasoning`). Off, this path is
+    behaviourally identical to the pre-repair single blind pass.
     """
 
     if not question.strip():
@@ -587,10 +595,30 @@ def answer_question(
     # Ruling 22: prose keeps the short ref; the structured contract carries the
     # full UUID. The mapping is never shown to the model (frozen prompt).
     ref_to_uuid = {claim.ref: str(claim.claim_id) for claim in claims}
-    payload = _compose_answer(
-        drafter, build_user_message(question, prompt_claims), max_retries=max_retries
-    )
+    user_message = build_user_message(question, prompt_claims)
+    payload = _compose_answer(drafter, user_message, max_retries=max_retries)
     verified: VerificationResult = verify_citations(payload, prompt_claims, claim_ids=ref_to_uuid)
+
+    if reasoning_loop and reasoning.needs_reasoning_pass(question):
+        # One extra metered call: the pinned system prompt is untouched and the
+        # refinement is appended to the untrusted user block only. Replace the
+        # first answer only when the refined one is at least as well supported
+        # (same sufficiency, no fewer verified citations).
+        try:
+            refined = _compose_answer(
+                drafter,
+                user_message + reasoning.REFINEMENT_NUDGE,
+                max_retries=max_retries,
+            )
+            refined_verified = verify_citations(refined, prompt_claims, claim_ids=ref_to_uuid)
+        except (AnswerGenerationError, AnswerFormatError, QARetrievalError):
+            refined = None
+        if (
+            refined is not None
+            and refined.sufficient == payload.sufficient
+            and len(refined_verified.citations) >= len(verified.citations)
+        ):
+            payload, verified = refined, refined_verified
 
     return AnswerResult(
         answer=verified.answer,

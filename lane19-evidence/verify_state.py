@@ -18,8 +18,8 @@ from psycopg.rows import dict_row
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 
-from wikimind.config import load_dotenv  # noqa: E402
-from wikimind.db.connection import with_dbname  # noqa: E402
+from wikimind.config import load_dotenv
+from wikimind.db.connection import with_dbname
 
 SANDBOX = "wikimind_l19_sandbox"
 PROJECT = "lane19-probe"
@@ -56,7 +56,7 @@ def main() -> None:
         counts = {
             table: int(
                 conn.execute(
-                    f"SELECT count(*) AS n FROM {table} WHERE project_id = %s",  # noqa: S608
+                    f"SELECT count(*) AS n FROM {table} WHERE project_id = %s",
                     (pid,),
                 ).fetchone()["n"]
             )
@@ -76,7 +76,9 @@ def main() -> None:
         print(f"sandbox={SANDBOX} project={project['name']}")
         for table, value in counts.items():
             print(f"  {table}={value}")
-        print(f"  compiled_units={len(units)} (channels: {sorted({u['channel_id'] for u in units})})")
+        print(
+            f"  compiled_units={len(units)} (channels: {sorted({u['channel_id'] for u in units})})"
+        )
         for unit in units:
             print(
                 f"    unit {unit['source_uri']} channel={unit['channel_id']} "

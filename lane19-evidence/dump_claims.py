@@ -13,8 +13,8 @@ from psycopg.rows import dict_row
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 
-from wikimind.config import load_dotenv  # noqa: E402
-from wikimind.db.connection import with_dbname  # noqa: E402
+from wikimind.config import load_dotenv
+from wikimind.db.connection import with_dbname
 
 SANDBOX = "wikimind_l19_sandbox"
 PROJECT = "lane19-probe"
@@ -27,9 +27,7 @@ def main() -> None:
     if password:
         os.environ["PGPASSWORD"] = password
     with connect(make_conninfo(**params), row_factory=dict_row, connect_timeout=5) as conn:
-        pid = conn.execute(
-            "SELECT id FROM projects WHERE name = %s", (PROJECT,)
-        ).fetchone()["id"]
+        pid = conn.execute("SELECT id FROM projects WHERE name = %s", (PROJECT,)).fetchone()["id"]
         rows = conn.execute(
             """
             SELECT d.source_uri, c.text

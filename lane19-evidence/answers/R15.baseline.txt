@@ -1,0 +1,5 @@
+question: What efficiency did Station Kappa record?
+answer: The provided claims do not contain information about a station named Kappa. The stations operated by the Meridian Institute are Alpha, Beta, Gamma, Delta, Epsilon, Zeta, Eta, and Theta [c-9f39862f0d64].
+sufficient: false
+verdict: PASS
+failures: 

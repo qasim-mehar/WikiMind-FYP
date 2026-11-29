@@ -1,0 +1,5 @@
+question: How many stations use a spectrometer calibrated in 2022?
+answer: Four stations use a spectrometer calibrated in 2022. The Lyra-5 spectrometer was calibrated in 2022 and is used by Station Delta and Station Eta [c-3e5cfc4f3a91, c-5e362ce5db2e, c-942ae888c1ca]. The Vega-3 spectrometer was calibrated in 2022 and is used by Station Beta and Station Epsilon [c-2e906a4877db, c-318260512e9a, c-af8ffff573c7].
+sufficient: true
+verdict: PASS
+failures: 

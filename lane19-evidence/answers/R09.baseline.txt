@@ -1,0 +1,5 @@
+question: Which researcher leads both Station Alpha and Station Delta?
+answer: Dr. Iris Chen leads both Station Alpha and Station Delta [c-747b962614b8].
+sufficient: true
+verdict: PASS
+failures: 

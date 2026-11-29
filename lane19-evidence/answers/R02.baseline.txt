@@ -1,0 +1,5 @@
+question: What efficiency did Station Beta record?
+answer: Station Beta recorded an efficiency of 91 percent [c-782fe3727c59].
+sufficient: true
+verdict: PASS
+failures: 

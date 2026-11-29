@@ -30,15 +30,16 @@ from psycopg.rows import dict_row
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 
-from wikimind.compile.graph import resolve_project  # noqa: E402
-from wikimind.config import load_dotenv  # noqa: E402
-from wikimind.db.connection import with_dbname  # noqa: E402
-from wikimind.integrity.costs import build_meter  # noqa: E402
-from wikimind.llm.embedder import SentenceTransformerEmbedder  # noqa: E402
-from wikimind.llm.errors import RetryExhaustedError  # noqa: E402
-from wikimind.llm.gemini import GeminiClient  # noqa: E402
-from wikimind.qa.pipeline import QA_BASE_DELAY, QA_TIMEOUT_S, answer_question  # noqa: E402
-from wikimind.qa.prompts import CALL_SITE_EMBED  # noqa: E402
+from wikimind.compile.graph import resolve_project
+from wikimind.config import load_dotenv
+from wikimind.db.connection import with_dbname
+from wikimind.integrity.costs import build_meter
+from wikimind.llm.embedder import SentenceTransformerEmbedder
+from wikimind.llm.errors import RetryExhaustedError
+from wikimind.llm.gemini import GeminiClient
+from wikimind.qa.errors import AnswerGenerationError
+from wikimind.qa.pipeline import QA_BASE_DELAY, QA_TIMEOUT_S, answer_question
+from wikimind.qa.prompts import CALL_SITE_EMBED
 
 SANDBOX = "wikimind_l19_sandbox"
 PROJECT = "lane19-probe"
@@ -59,11 +60,34 @@ INSUFFICIENCY_MARKERS = (
     "not mention",
     "not state",
 )
+NUMBER_WORDS = {
+    "0": "zero",
+    "1": "one",
+    "2": "two",
+    "3": "three",
+    "4": "four",
+    "5": "five",
+    "6": "six",
+    "7": "seven",
+    "8": "eight",
+    "9": "nine",
+    "10": "ten",
+    "11": "eleven",
+    "12": "twelve",
+    "18": "eighteen",
+    "107": "one hundred seven",
+}
+TRANSIENT_RETRY_WAIT_S = 20.0
 
 
 def matches(expect: str, answer: str) -> bool:
     if re.fullmatch(r"\d+", expect):
-        return re.search(rf"(?<!\d){expect}(?!\d)", answer, re.IGNORECASE) is not None
+        digit_form = re.search(rf"(?<!\d){expect}(?!\d)", answer, re.IGNORECASE) is not None
+        word = NUMBER_WORDS.get(expect)
+        word_form = (
+            re.search(rf"(?<!\w){word}(?!\w)", answer, re.IGNORECASE) is not None if word else False
+        )
+        return digit_form or word_form
     return expect.lower() in answer.lower()
 
 
@@ -91,7 +115,9 @@ def connect_sandbox() -> Any:
     password = params.pop("password", None)
     if password:
         os.environ["PGPASSWORD"] = password
-    return connect(make_conninfo(**params), row_factory=dict_row, autocommit=True, connect_timeout=5)
+    return connect(
+        make_conninfo(**params), row_factory=dict_row, autocommit=True, connect_timeout=5
+    )
 
 
 def main() -> int:
@@ -144,16 +170,20 @@ def main() -> int:
                             **kwargs,
                         )
                         break
-                    except RetryExhaustedError as exc:
+                    except (RetryExhaustedError, AnswerGenerationError) as exc:
+                        message = str(exc)
                         print(
-                            f"{probe['id']} attempt {attempt} provider failure: "
-                            f"{str(exc)[:200]}",
+                            f"{probe['id']} attempt {attempt} provider failure: {message[:200]}",
                             flush=True,
                         )
                         if attempt == 2:
                             raise
-                        print("waiting 60 s before the single permitted retry", flush=True)
-                        time.sleep(60)
+                        is_429 = isinstance(exc, RetryExhaustedError) and "429" in message
+                        wait_s = 60.0 if is_429 else TRANSIENT_RETRY_WAIT_S
+                        print(
+                            f"waiting {wait_s:.0f} s before the single permitted retry", flush=True
+                        )
+                        time.sleep(wait_s)
                 verdict, failures = grade(probe, result.answer, result.sufficient)
                 record.update(
                     {
@@ -216,7 +246,9 @@ def main() -> int:
             by_category.setdefault(record["category"], Counter())[record["verdict"]] += 1
         for category in sorted(by_category):
             counter = by_category[category]
-            print(f"  {category:<11} PASS={counter['PASS']} FAIL={counter['FAIL']} ERROR={counter['ERROR']}")
+            print(
+                f"  {category:<11} PASS={counter['PASS']} FAIL={counter['FAIL']} ERROR={counter['ERROR']}"
+            )
         print(f"arm_shadow_usd={sum(r.get('ledger_events', 0) for r in results)} events tracked")
         return 0
     finally:

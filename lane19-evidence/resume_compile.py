@@ -26,14 +26,14 @@ from psycopg.rows import dict_row
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 
-from wikimind.compile.graph import list_projects  # noqa: E402
-from wikimind.compile.pipeline import compile_project  # noqa: E402
-from wikimind.config import load_dotenv  # noqa: E402
-from wikimind.db.connection import with_dbname  # noqa: E402
-from wikimind.integrity.costs import build_meter  # noqa: E402
-from wikimind.llm.errors import RetryExhaustedError  # noqa: E402
-from wikimind.llm.gemini import GeminiClient  # noqa: E402
-from wikimind.llm.judge import JudgeClient  # noqa: E402
+from wikimind.compile.graph import list_projects
+from wikimind.compile.pipeline import compile_project
+from wikimind.config import load_dotenv
+from wikimind.db.connection import with_dbname
+from wikimind.integrity.costs import build_meter
+from wikimind.llm.errors import RetryExhaustedError
+from wikimind.llm.gemini import GeminiClient
+from wikimind.llm.judge import JudgeClient
 
 SANDBOX = "wikimind_l19_sandbox"
 PROJECT = "lane19-probe"
@@ -70,7 +70,9 @@ def connect_sandbox() -> Any:
     password = params.pop("password", None)
     if password:
         os.environ["PGPASSWORD"] = password
-    return connect(make_conninfo(**params), row_factory=dict_row, autocommit=True, connect_timeout=5)
+    return connect(
+        make_conninfo(**params), row_factory=dict_row, autocommit=True, connect_timeout=5
+    )
 
 
 def state(conn: Any) -> tuple[int, int]:
@@ -126,7 +128,6 @@ def main() -> int:
             except RetryExhaustedError as exc:
                 message = str(exc).replace("\n", " ")
                 log(f"attempt {attempt} provider failure: {message[:600]}")
-                is_429 = "429" in message
                 if attempt == 2:
                     log("SECOND CONSECUTIVE FAILURE — STOP (card throttle)")
                     return 3

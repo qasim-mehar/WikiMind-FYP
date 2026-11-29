@@ -16,11 +16,11 @@ from psycopg.conninfo import conninfo_to_dict, make_conninfo
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 
-from wikimind.config import load_dotenv  # noqa: E402
-from wikimind.db.connection import with_dbname  # noqa: E402
-from wikimind.index.indexer import INDEX_CALL_SITE, index_project, resolve_project  # noqa: E402
-from wikimind.integrity.costs import build_meter  # noqa: E402
-from wikimind.llm.embedder import SentenceTransformerEmbedder  # noqa: E402
+from wikimind.config import load_dotenv
+from wikimind.db.connection import with_dbname
+from wikimind.index.indexer import INDEX_CALL_SITE, index_project, resolve_project
+from wikimind.integrity.costs import build_meter
+from wikimind.llm.embedder import SentenceTransformerEmbedder
 
 SANDBOX = "wikimind_l19_sandbox"
 PROJECT = "lane19-probe"
