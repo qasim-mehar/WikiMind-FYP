@@ -1,0 +1,5 @@
+2026-11-29T17:49:28+0500 pre-state: units=2 claims=23
+2026-11-29T17:49:28+0500 compile attempt 1 starting (only pending units)
+2026-11-29T17:59:17+0500 compile status=done units_seen=4 claims_committed=39 judge_rejected=0 run_cost=$0.066474600000
+2026-11-29T17:59:17+0500 post-state: units=6 claims=62
+2026-11-29T17:59:17+0500 RESUME-COMPILE-DONE
