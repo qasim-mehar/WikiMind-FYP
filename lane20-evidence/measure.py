@@ -106,7 +106,7 @@ SYSTEM = (
 
 SEED = 42
 PASSAGES = 46
-TARGET_PAIRS = 44  # >= 40 judged pairs, with margin for judge errors
+TARGET_PAIRS = 51  # judge every drafted pair (card: all 51 when budget allows)
 JUDGE_CEILING_USD = 0.50
 PASSAGE_SEED = 1234
 MAX_PASSAGE_CHARS = 2800  # keep drafter calls short; avoid 504 timeouts
@@ -139,6 +139,22 @@ def select_passages() -> list[dict[str, str]]:
     return random.Random(PASSAGE_SEED).sample(candidates, PASSAGES)
 
 
+def draft_once(drafter: GeminiClient, prompt: str, block: str, arm: str, idx: int):
+    """One metered ANALYZE call with provider-internal retries disabled.
+
+    The harness owns the 429 policy (wait 60s, retry once, then STOP), so the
+    client's short backoff must not consume the first 429 before we see it.
+    """
+    return drafter.complete(
+        system=STAGE_SYSTEM_PROMPT,
+        user=f"{prompt}\n\n{block}",
+        response_schema=AnalyzeOutput,
+        call_site="compile.analyze",
+        max_retries=1,
+        meta={"arm": arm, "passage": idx},
+    )
+
+
 def draft(
     arm: str, prompt: str, passages: list[dict[str, str]]
 ) -> tuple[list[dict[str, str]], float, str | None]:
@@ -156,23 +172,31 @@ def draft(
         payload: AnalyzeOutput | None = None
         for attempt in range(DRAFT_ATTEMPTS):
             try:
-                result = drafter.complete(
-                    system=STAGE_SYSTEM_PROMPT,
-                    user=f"{prompt}\n\n{block}",
-                    response_schema=AnalyzeOutput,
-                    call_site="compile.analyze",
-                    meta={"arm": arm, "passage": idx},
-                )
+                result = draft_once(drafter, prompt, block, arm, idx)
                 payload = AnalyzeOutput.model_validate(result.json)
                 break
             except Exception as exc:  # noqa: BLE001
                 msg = str(exc)
                 if "429" in msg:
-                    return pairs, meter.total_shadow_cost_usd, f"HTTP 429 — Ruling 7 halt: {msg}"
+                    # Card policy: wait 60s, retry once; a second 429 STOPS.
+                    time.sleep(60)
+                    try:
+                        result = draft_once(drafter, prompt, block, arm, idx)
+                        payload = AnalyzeOutput.model_validate(result.json)
+                        break
+                    except Exception as exc2:  # noqa: BLE001
+                        if "429" in str(exc2):
+                            return (
+                                pairs,
+                                meter.total_shadow_cost_usd,
+                                f"HTTP 429 — second consecutive, Ruling 7 STOP: {exc2}",
+                            )
+                        msg = str(exc2)
                 if attempt == DRAFT_ATTEMPTS - 1:
                     failures.append(idx)
                 else:
                     time.sleep(2**attempt)
+        time.sleep(4.5)  # pace under the 15 req/min Gemini free-tier limit
         if payload is None:
             continue
         for claim in payload.claims:
@@ -205,6 +229,30 @@ def draft(
     )
 
 
+def judge_complete(judge: JudgeClient, user: str, arm: str):
+    """Card 429 policy: on a single 429 wait 60s and retry once.
+
+    ``max_retries=1`` disables the judge client's short internal backoff so the
+    429 is visible here.  A second consecutive 429 propagates to the caller,
+    which halts the run (Ruling 7 / lane card).
+    """
+    kwargs = dict(
+        system=SYSTEM,
+        user=user,
+        response_schema=SCHEMA,
+        call_site="judge.m3b_entailment",
+        max_retries=1,
+        meta={"run": "lane20", "arm": arm},
+    )
+    try:
+        return judge.complete(**kwargs)
+    except Exception as exc:  # noqa: BLE001
+        if "429" not in str(exc):
+            raise
+        time.sleep(60)
+        return judge.complete(**kwargs)
+
+
 def judge_pairs(
     arm: str, pairs: list[dict[str, str]]
 ) -> tuple[list[dict[str, object]], float, str | None]:
@@ -227,13 +275,7 @@ def judge_pairs(
             "Does the passage support the claim? Answer with JSON."
         )
         try:
-            result = judge.complete(
-                system=SYSTEM,
-                user=user,
-                response_schema=SCHEMA,
-                call_site="judge.m3b_entailment",
-                meta={"run": "lane20", "arm": arm},
-            )
+            result = judge_complete(judge, user, arm)
             out.append(
                 {
                     "arm": arm,

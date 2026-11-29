@@ -298,6 +298,20 @@
     },
     {
       "arm": "before",
+      "source": "2005.11401-retro.pdf",
+      "passage_index": 9,
+      "claim": "After retrieval collapse, the generator learns to ignore the retrieved documents.",
+      "anchor_quote": "once retrieval had collapsed, the generator would learn to ignore the documents"
+    },
+    {
+      "arm": "before",
+      "source": "2005.11401-retro.pdf",
+      "passage_index": 9,
+      "claim": "When retrieval collapses, the RAG model performs equivalently to BART.",
+      "anchor_quote": "the RAG model would perform equivalently to BART."
+    },
+    {
+      "arm": "before",
       "source": "1406.2661-gan.pdf",
       "passage_index": 10,
       "claim": "The discriminator net used maxout activations.",
@@ -545,21 +559,21 @@
       "arm": "before",
       "source": "1706.03762-attention.pdf",
       "passage_index": 41,
-      "claim": "The transformer used a vocabulary of 16,000 tokens for the WSJ-only training setting.",
+      "claim": "The vocabulary size for the WSJ-only training setting was 16,000 tokens.",
       "anchor_quote": "We used a vocabulary of 16K tokens for the WSJ only setting"
     },
     {
       "arm": "before",
       "source": "1706.03762-attention.pdf",
       "passage_index": 41,
-      "claim": "The 4-layer transformer achieved an F1 score of 91.3 on the WSJ-only discriminative task.",
+      "claim": "The 4-layer Transformer model achieved an F1 score of 91.3 in the WSJ-only discriminative setting.",
       "anchor_quote": "Transformer (4 layers) WSJ only, discriminative 91.3"
     },
     {
       "arm": "before",
       "source": "1706.03762-attention.pdf",
       "passage_index": 41,
-      "claim": "The 4-layer transformer achieved an F1 score of 92.7 in the semi-supervised setting.",
+      "claim": "The 4-layer Transformer model achieved an F1 score of 92.7 in the semi-supervised setting.",
       "anchor_quote": "Transformer (4 layers) semi-supervised 92.7"
     },
     {

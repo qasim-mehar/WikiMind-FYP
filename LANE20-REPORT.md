@@ -159,7 +159,79 @@ procedure (`Path.write_text(..., newline=None)` on Windows) with the Ruling 31
 
 ---
 
+## Measurement phase — 2026-11-29 — STOP (quota-blocked, gate NOT met)
+
+The harness was re-run after the reported quota reset. **The gate is NOT met and
+this lane is NOT complete.** Two fresh draft arms were produced with the drafted
+harness (`lane20-evidence/measure.py`): the same 46 fixture passages (seed 1234),
+the same pinned non-Gemini nemotron judge, the same SYSTEM/SCHEMA/escaping and
+seed 42. Only the ANALYZE prompt differs — Arm A embeds the verbatim pre-fix
+prompt at `d362783`; Arm B imports the repaired `ANALYZE_PROMPT` from the lane tip.
+
+| | Arm A (control, pre-fix) | Arm B (treatment, fixed) |
+| --- | --- | --- |
+| Pairs drafted | 53 | 40 |
+| Judgments obtained | **18** (below the 40 minimum) | **0** |
+| Entailed / judged | 16 / 18 | 0 / 0 |
+| Faithfulness rate | 0.889 — partial, non-compliant | N/A — unmeasured |
+| Halt | second consecutive HTTP 429 | first judge call HTTP 429 |
+
+**Why incomplete:** the shared OpenRouter key's `free-models-per-day` limit
+(50/day) was already exhausted (`X-RateLimit-Remaining: 0`,
+`X-RateLimit-Reset: 1795996800000` = 2026-11-30T00:00:00Z) when judging began.
+Every worktree shares this one key; no funded or alternate key is available. The
+card's 429 policy was honored on both arms: first 429 → wait 60s → retry once →
+second consecutive 429 → STOP. No model substitution, no paid-tier escalation,
+and the sealed Lane 14 archive was not used as a development target (Ruling 32C).
+
+**Gate evaluation:** Arm B has no faithfulness rate, so
+`Arm B >= 0.90 AND Arm B > Arm A` cannot be evaluated. **Do not merge.** Arm A's
+partial 0.889 is itself below 0.90 and is not a valid gate input (n = 18 < 40);
+it is reported only for transparency, not as a baseline.
+
+**Next operator:** drafted pairs are checkpointed in `claims_before.json` (53)
+and `claims_after.json` (40). After 2026-11-30T00:00:00Z (or with a funded key),
+re-run `measure.py before|after` to judge them and apply the gate.
+
+### Harness changes made this phase (deviations, all disclosed)
+
+* `TARGET_PAIRS` 44 → 51 (card preference: judge all drafted pairs when budget
+  allows; ≥40 remains the binding minimum).
+* Judge calls use `max_retries=1` plus an explicit wait-60s / retry-once /
+  STOP-on-second-429 wrapper, replacing the judge client's ~1.5s internal
+  backoff, to comply with the card's mandatory 429 policy.
+* Drafter calls use `max_retries=1` plus the same wait-60s / retry-once /
+  STOP-on-second-429 wrapper.
+* Added a 4.5s inter-passage pacing sleep to stay under the Gemini 15-req/min
+  free-tier limit (a Gemini per-minute 429 halted the first Arm A attempt).
+* `COMPILE_PROMPT_VERSION` remains `compile-v0` (unchanged, per the card).
+* No frozen file, `qa/`, `llm/cost.py`, migration, or live DB was touched.
+
+### Spend (shadow, production list prices; append-only ledgers)
+
+| Ledger | Events | Shadow USD |
+| --- | --- | --- |
+| `draft_costs.jsonl` | 186 | 0.31934450 |
+| `judge_costs.jsonl` | 34 | 0.03021060 |
+| **Total** | **220** | **0.34955510** |
+
+Actual cost: **$0.00**. Additional spend this phase ≈ $0.213 (well under the
+$1.50 soft budget). Both ledgers include the earlier aborted/pilot events because
+they are append-only and never rewritten.
+
+### Gate C evidence
+
+Manifest regenerated with `manifest.py` (Lane 13 CRLF procedure; Ruling 31
+`git ls-files` assertion that every listed path is git-tracked before writing).
+Manifest SHA-256: `2ee8a585d78931865f0ae2908b3d3cfc1d2a79f14944f46f66944a53f6cf8c53`
+(17 files, 17 CRLF line endings, 0 bare LF). All listed paths are git-tracked;
+frozen diffs are empty.
+
+---
+
 ## STOP
 
-Judge calls halted on the 429 guard. Lane is pushed with a clean tree. No
-merge, no main push, no live-corpus access. Merging is a human action.
+Judge calls halted on the second consecutive 429 in Arm A and the first judge
+call in Arm B (Ruling 7 / card). Lane is pushed with a clean tree. No merge, no
+main push, no live-corpus access, no `COMPILE_PROMPT_VERSION` bump. Merging is a
+human action; the gate must be re-run after the quota reset before any merge.

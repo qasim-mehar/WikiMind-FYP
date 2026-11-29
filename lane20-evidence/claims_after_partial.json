@@ -1,0 +1,286 @@
+{
+  "arm": "after",
+  "pairs": [
+    {
+      "arm": "after",
+      "source": "2005.11401-retro.pdf",
+      "passage_index": 0,
+      "claim": "The authors report results using the dataset splits used in DPR.",
+      "anchor_quote": "We report our results using the datasets splits used in DPR [26]"
+    },
+    {
+      "arm": "after",
+      "source": "1406.2661-gan.pdf",
+      "passage_index": 2,
+      "claim": "The new framework lacks an explicit representation of pg(x).",
+      "anchor_quote": "The disadvantages are primarily that there is no explicit representation ofpg(x)"
+    },
+    {
+      "arm": "after",
+      "source": "1406.2661-gan.pdf",
+      "passage_index": 2,
+      "claim": "The new framework uses only backprop to obtain gradients.",
+      "anchor_quote": "only backprop is used to obtain gradients"
+    },
+    {
+      "arm": "after",
+      "source": "1406.2661-gan.pdf",
+      "passage_index": 3,
+      "claim": "When G and D are defined by multilayer perceptrons, the system can be trained with backpropagation.",
+      "anchor_quote": "In the case whereG andD are de\ufb01nedby multilayer perceptrons, the entire system can be trained with backpropagation."
+    },
+    {
+      "arm": "after",
+      "source": "2005.11401-retro.pdf",
+      "passage_index": 5,
+      "claim": "The MSMARCO NLG task version used is v2.1.",
+      "anchor_quote": "we use the MSMARCO NLG task v2.1"
+    },
+    {
+      "arm": "after",
+      "source": "2005.11401-retro.pdf",
+      "passage_index": 7,
+      "claim": "RAG-Token performs better than RAG-Sequence on Jeopardy question generation.",
+      "anchor_quote": "RAG-Token performs better than RAG-Sequence on Jeopardy question generation"
+    },
+    {
+      "arm": "after",
+      "source": "2005.11401-retro.pdf",
+      "passage_index": 7,
+      "claim": "In human evaluation, RAG was more factual than BART in 42.7% of cases.",
+      "anchor_quote": "while RAG was more factual in 42.7% of cases"
+    },
+    {
+      "arm": "after",
+      "source": "2005.11401-retro.pdf",
+      "passage_index": 8,
+      "claim": "Learned retrieval improves results for all tasks.",
+      "anchor_quote": "As shown in Table 6, learned retrieval improves results for all tasks."
+    },
+    {
+      "arm": "after",
+      "source": "2005.11401-retro.pdf",
+      "passage_index": 8,
+      "claim": "For FEVER, BM25 performs best.",
+      "anchor_quote": "For FEVER, BM25 performs best"
+    },
+    {
+      "arm": "after",
+      "source": "1406.2661-gan.pdf",
+      "passage_index": 10,
+      "claim": "The discriminator net used maxout activations.",
+      "anchor_quote": "the discriminator net used maxout [10] activations."
+    },
+    {
+      "arm": "after",
+      "source": "1706.03762-attention.pdf",
+      "passage_index": 12,
+      "claim": "The authors call their attention mechanism Scaled Dot-Product Attention.",
+      "anchor_quote": "We call our particular attention \"Scaled Dot-Product Attention\" (Figure 2)."
+    },
+    {
+      "arm": "after",
+      "source": "1706.03762-attention.pdf",
+      "passage_index": 12,
+      "claim": "The matrix of outputs for Scaled Dot-Product Attention is computed as softmax(QK^T / sqrt(dk))V.",
+      "anchor_quote": "Attention(Q, K, V) = softmax(QK T\u221adk )V (1)"
+    },
+    {
+      "arm": "after",
+      "source": "1706.03762-attention.pdf",
+      "passage_index": 12,
+      "claim": "The scaling factor 1/sqrt(dk) is used to counteract the effect of dot products growing large in magnitude for large values of dk.",
+      "anchor_quote": "To counteract this effect, we scale the dot products by 1\u221adk ."
+    },
+    {
+      "arm": "after",
+      "source": "2005.11401-retro.pdf",
+      "passage_index": 14,
+      "claim": "An extractive model scores 0% accuracy on NQ when the correct answer is not in any retrieved document.",
+      "anchor_quote": "where an extractive model would score 0%."
+    },
+    {
+      "arm": "after",
+      "source": "2005.11401-retro.pdf",
+      "passage_index": 16,
+      "claim": "RAG models obtain state of the art results on open-domain QA.",
+      "anchor_quote": "We showed that our RAG models obtain state of the art results on open-domain QA."
+    },
+    {
+      "arm": "after",
+      "source": "2005.11401-retro.pdf",
+      "passage_index": 18,
+      "claim": "RAG models set the state of the art on three open domain QA tasks.",
+      "anchor_quote": "set the state of the art on three open domain QA tasks"
+    },
+    {
+      "arm": "after",
+      "source": "1406.2661-gan.pdf",
+      "passage_index": 19,
+      "claim": "The developers of Pylearn2 and Theano are acknowledged by the authors.",
+      "anchor_quote": "We would like to thank the developers of Pylearn2 [12] and Theano [7, 1]"
+    },
+    {
+      "arm": "after",
+      "source": "1406.2661-gan.pdf",
+      "passage_index": 19,
+      "claim": "Fr\u00e9d\u00e9ric Bastien rushed a Theano feature for the project.",
+      "anchor_quote": "Fr\u00b4ed\u00b4eric Bastien who rushed a Theano feature speci\ufb01cally to bene\ufb01t this project."
+    },
+    {
+      "arm": "after",
+      "source": "2005.11401-retro.pdf",
+      "passage_index": 24,
+      "claim": "The FEVER task has two sub-tasks.",
+      "anchor_quote": "The FEVER task traditionally has two sub-tasks."
+    },
+    {
+      "arm": "after",
+      "source": "1706.03762-attention.pdf",
+      "passage_index": 25,
+      "claim": "The model employs h = 8 parallel attention layers.",
+      "anchor_quote": "In this work we employ h = 8 parallel attention layers, or heads."
+    },
+    {
+      "arm": "after",
+      "source": "1706.03762-attention.pdf",
+      "passage_index": 29,
+      "claim": "A recurrent layer requires O(n) sequential operations.",
+      "anchor_quote": "a recurrent layer requires O(n) sequential operations"
+    },
+    {
+      "arm": "after",
+      "source": "1706.03762-attention.pdf",
+      "passage_index": 31,
+      "claim": "The encoder is composed of a stack of 6 identical layers.",
+      "anchor_quote": "The encoder is composed of a stack of N = 6 identical layers."
+    },
+    {
+      "arm": "after",
+      "source": "1706.03762-attention.pdf",
+      "passage_index": 31,
+      "claim": "The decoder is composed of a stack of 6 identical layers.",
+      "anchor_quote": "The decoder is also composed of a stack of N = 6identical layers."
+    },
+    {
+      "arm": "after",
+      "source": "1706.03762-attention.pdf",
+      "passage_index": 32,
+      "claim": "The English-to-German translation development set used is newstest2013.",
+      "anchor_quote": "All metrics are on the English-to-German translation development set, newstest2013."
+    },
+    {
+      "arm": "after",
+      "source": "1706.03762-attention.pdf",
+      "passage_index": 32,
+      "claim": "Reducing the attention key size dk hurts model quality.",
+      "anchor_quote": "reducing the attention key size dk hurts model quality."
+    },
+    {
+      "arm": "after",
+      "source": "1706.03762-attention.pdf",
+      "passage_index": 33,
+      "claim": "In the embedding layers, the model multiplies weights by \u221admodel.",
+      "anchor_quote": "In the embedding layers, we multiply those weights by \u221admodel."
+    },
+    {
+      "arm": "after",
+      "source": "1706.03762-attention.pdf",
+      "passage_index": 34,
+      "claim": "Training the Transformer (big) model for the WMT 2014 English-to-German task took 3.5 days on 8 P100 GPUs.",
+      "anchor_quote": "Training took 3.5 days on 8 P100 GPUs."
+    },
+    {
+      "arm": "after",
+      "source": "1706.03762-attention.pdf",
+      "passage_index": 34,
+      "claim": "The big model achieved a BLEU score of 41.0 on the WMT 2014 English-to-French translation task.",
+      "anchor_quote": "On the WMT 2014 English-to-French translation task, our big model achieves a BLEU score of 41.0"
+    },
+    {
+      "arm": "after",
+      "source": "2005.11401-retro.pdf",
+      "passage_index": 36,
+      "claim": "Jeopardy is a format that consists of guessing an entity from a fact about that entity.",
+      "anchor_quote": "Jeopardy is an unusual format that consists of trying to guess an entity from a fact about that entity."
+    },
+    {
+      "arm": "after",
+      "source": "2005.11401-retro.pdf",
+      "passage_index": 36,
+      "claim": "The SearchQA dataset contains 100K train, 14K dev, and 27K test examples.",
+      "anchor_quote": "We use the splits from SearchQA [ 10], with 100K train, 14K dev, and 27K test examples."
+    },
+    {
+      "arm": "after",
+      "source": "1406.2661-gan.pdf",
+      "passage_index": 37,
+      "claim": "A conditional generative model p(x|c) can be obtained by adding c as input to both G and D.",
+      "anchor_quote": "A conditional generative modelp(x| c) can be obtained by adding c as input to bothG andD."
+    },
+    {
+      "arm": "after",
+      "source": "1706.03762-attention.pdf",
+      "passage_index": 38,
+      "claim": "The model contains no recurrence and no convolution.",
+      "anchor_quote": "Since our model contains no recurrence and no convolution"
+    },
+    {
+      "arm": "after",
+      "source": "1706.03762-attention.pdf",
+      "passage_index": 38,
+      "claim": "The work uses sine and cosine functions of different frequencies for positional encoding.",
+      "anchor_quote": "In this work, we use sine and cosine functions of different frequencies"
+    },
+    {
+      "arm": "after",
+      "source": "1406.2661-gan.pdf",
+      "passage_index": 40,
+      "claim": "At the point where pg = pdata, C(G) achieves the value -log 4.",
+      "anchor_quote": "At that point,C(G) achieves the value\u2212 log 4."
+    },
+    {
+      "arm": "after",
+      "source": "1706.03762-attention.pdf",
+      "passage_index": 41,
+      "claim": "The transformer used a vocabulary of 16K tokens for the WSJ only setting.",
+      "anchor_quote": "We used a vocabulary of 16K tokens for the WSJ only setting"
+    },
+    {
+      "arm": "after",
+      "source": "1706.03762-attention.pdf",
+      "passage_index": 41,
+      "claim": "The 4-layer transformer achieved an F1 score of 91.3 in the WSJ only discriminative setting.",
+      "anchor_quote": "Transformer (4 layers) WSJ only, discriminative 91.3"
+    },
+    {
+      "arm": "after",
+      "source": "1706.03762-attention.pdf",
+      "passage_index": 41,
+      "claim": "The 4-layer transformer achieved an F1 score of 92.7 in the semi-supervised setting.",
+      "anchor_quote": "Transformer (4 layers) semi-supervised 92.7"
+    },
+    {
+      "arm": "after",
+      "source": "2005.11401-retro.pdf",
+      "passage_index": 42,
+      "claim": "The query encoder BERTq and the BART generator are fine-tuned during training.",
+      "anchor_quote": "only \ufb01ne-tuning the query encoder BERTq and the BART generator."
+    },
+    {
+      "arm": "after",
+      "source": "2005.11401-retro.pdf",
+      "passage_index": 45,
+      "claim": "The decoding procedure for RAG-Sequence that involves running an additional forward pass for each document z for which y does not appear in the beam is called Thorough Decoding.",
+      "anchor_quote": "We refer to this decoding procedure as \u201cThorough Decoding.\u201d"
+    },
+    {
+      "arm": "after",
+      "source": "2005.11401-retro.pdf",
+      "passage_index": 45,
+      "claim": "The decoding procedure that approximates p\u03b8(y|x,zi)\u2248 0 where y was not generated during beam search from x,zi is called Fast Decoding.",
+      "anchor_quote": "We refer to this decoding procedure as \u201cFast Decoding.\u201d"
+    }
+  ],
+  "failures": []
+}

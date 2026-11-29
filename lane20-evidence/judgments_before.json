@@ -5,13 +5,176 @@
   "blind": true,
   "random_order": true,
   "seed": 42,
-  "pairs_drafted": 51,
-  "judgments": 0,
-  "entailed": 0,
-  "entailment_rate": null,
-  "draft_shadow_usd": 0.08110425,
-  "judge_shadow_usd": 0,
-  "halt": "HTTP 429 — Ruling 7 halt: OpenRouter judge call failed after 3 attempts: HTTP 429: {\"error\":{\"message\":\"Rate limit exceeded: free-models-per-day. Add 10 credits to unlock 1000 free model requests per day: https://openrouter.ai/settings/credits?utm_source=api&utm_campaign=free_daily_limit\",\"code\":429,\"metadata\":{\"headers\":{\"X-RateLimit-Limit\":\"50\",\"X-RateLimit-Remaining\":\"0\",\"X-RateLimit-Reset\":\"1795824000000\"},\"limit_source\":\"openrouter_free_tier_daily\",\"remedy_hint\":\"Wait for the daily reset (see X-RateLimit-Reset), or purchase credits to raise your free-model daily limit.\",\"provider_name\":null}},\"user_id\":\"user_3KlwHeT6lZCxNAsvn7P2gQ76FRP\"}",
+  "pairs_drafted": 53,
+  "judgments": 18,
+  "entailed": 16,
+  "entailment_rate": 0.8888888888888888,
+  "draft_shadow_usd": 0.08143125,
+  "judge_shadow_usd": 0.0129294,
+  "halt": "HTTP 429 — Ruling 7 halt: OpenRouter judge call failed after 1 attempts: HTTP 429: {\"error\":{\"message\":\"Rate limit exceeded: free-models-per-day. Add 10 credits to unlock 1000 free model requests per day: https://openrouter.ai/settings/credits?utm_source=api&utm_campaign=free_daily_limit\",\"code\":429,\"metadata\":{\"headers\":{\"X-RateLimit-Limit\":\"50\",\"X-RateLimit-Remaining\":\"0\",\"X-RateLimit-Reset\":\"1795996800000\"},\"limit_source\":\"openrouter_free_tier_daily\",\"remedy_hint\":\"Wait for the daily reset (see X-RateLimit-Reset), or purchase credits to raise your free-model daily limit.\",\"provider_name\":null}},\"user_id\":\"user_3KlwHeT6lZCxNAsvn7P2gQ76FRP\"}",
   "draft_halt": null,
-  "details": []
+  "details": [
+    {
+      "arm": "before",
+      "source": "2005.11401-retro.pdf",
+      "passage_index": 9,
+      "claim": "After retrieval collapse, the generator learns to ignore the retrieved documents.",
+      "anchor_quote": "once retrieval had collapsed, the generator would learn to ignore the documents",
+      "entailed": true,
+      "reason": "The passage states 'once retrieval had collapsed, the generator would learn to ignore the documents', which directly matches the claim that after retrieval collapse, the generator learns to ignore the retrieved documents."
+    },
+    {
+      "arm": "before",
+      "source": "1706.03762-attention.pdf",
+      "passage_index": 31,
+      "claim": "The decoder is composed of a stack of 6 identical layers.",
+      "anchor_quote": "The decoder is also composed of a stack of N = 6identical layers.",
+      "entailed": true,
+      "reason": "The passage explicitly states that the decoder is composed of a stack of N = 6 identical layers, which directly matches the claim."
+    },
+    {
+      "arm": "before",
+      "source": "1706.03762-attention.pdf",
+      "passage_index": 32,
+      "claim": "Reducing the attention key size dk hurts model quality.",
+      "anchor_quote": "In Table 3 rows (B), we observe that reducing the attention key size dk hurts model quality.",
+      "entailed": true,
+      "reason": "The passage explicitly states that reducing the attention key size dk hurts model quality, which directly matches the claim."
+    },
+    {
+      "arm": "before",
+      "source": "1406.2661-gan.pdf",
+      "passage_index": 3,
+      "claim": "When G and D are defined by multilayer perceptrons, the system can be trained with backpropagation.",
+      "anchor_quote": "In the case whereG andD are deﬁnedby multilayer perceptrons, the entire system can be trained with backpropagation.",
+      "entailed": true,
+      "reason": "The passage explicitly states that when G and D are defined by multilayer perceptrons, the entire system can be trained with backpropagation, which directly supports the claim."
+    },
+    {
+      "arm": "before",
+      "source": "1706.03762-attention.pdf",
+      "passage_index": 30,
+      "claim": "The Transformer model uses multi-head attention in three different ways.",
+      "anchor_quote": "The Transformer uses multi-head attention in three different ways:",
+      "entailed": true,
+      "reason": "The passage explicitly states that the Transformer uses multi-head attention in three different ways, which directly matches the claim."
+    },
+    {
+      "arm": "before",
+      "source": "2005.11401-retro.pdf",
+      "passage_index": 36,
+      "claim": "Jeopardy is a format that involves guessing an entity from a fact about that entity.",
+      "anchor_quote": "Jeopardy is an unusual format that consists of trying to guess an entity from a fact about that entity.",
+      "entailed": true,
+      "reason": "The passage states that Jeopardy is a format that consists of trying to guess an entity from a fact about that entity, which directly supports the claim."
+    },
+    {
+      "arm": "before",
+      "source": "2005.11401-retro.pdf",
+      "passage_index": 16,
+      "claim": "People prefer RAG’s generation over purely parametric BART.",
+      "anchor_quote": "people prefer RAG’s generation over purely parametric BART",
+      "entailed": true,
+      "reason": "The passage directly states the same claim: 'people prefer RAG’s generation over purely parametric BART', matching the claim exactly (aside from capitalization)."
+    },
+    {
+      "arm": "before",
+      "source": "2005.11401-retro.pdf",
+      "passage_index": 36,
+      "claim": "The SearchQA dataset contains 100,000 training examples, 14,000 development examples, and 27,000 test examples.",
+      "anchor_quote": "We use the splits from SearchQA [ 10], with 100K train, 14K dev, and 27K test examples.",
+      "entailed": true,
+      "reason": "The passage explicitly states the same split sizes: 100K train, 14K dev, and 27K test examples, which correspond to 100,000 training, 14,000 development, and 27,000 test examples."
+    },
+    {
+      "arm": "before",
+      "source": "1706.03762-attention.pdf",
+      "passage_index": 25,
+      "claim": "The model employs 8 parallel attention heads.",
+      "anchor_quote": "In this work we employ h = 8 parallel attention layers, or heads.",
+      "entailed": true,
+      "reason": "The passage explicitly states 'we employ h = 8 parallel attention layers, or heads,' which directly supports the claim that the model employs 8 parallel attention heads."
+    },
+    {
+      "arm": "before",
+      "source": "1406.2661-gan.pdf",
+      "passage_index": 10,
+      "claim": "The discriminator net used maxout activations.",
+      "anchor_quote": "the discriminator net used maxout [10] activations.",
+      "entailed": true,
+      "reason": "The passage explicitly states 'the discriminator net used maxout [10] activations,' which directly supports the claim that the discriminator net used maxout activations."
+    },
+    {
+      "arm": "before",
+      "source": "2005.11401-retro.pdf",
+      "passage_index": 42,
+      "claim": "The query encoder BERTq and the BART generator are fine-tuned during training.",
+      "anchor_quote": "only ﬁne-tuning the query encoder BERTq and the BART generator.",
+      "entailed": true,
+      "reason": "The passage explicitly states that only the query encoder BERTq and the BART generator are fine-tuned, which directly supports the claim that they are fine-tuned during training."
+    },
+    {
+      "arm": "before",
+      "source": "1706.03762-attention.pdf",
+      "passage_index": 32,
+      "claim": "The performance of the Transformer model variations was measured on the English-to-German translation development set newstest2013.",
+      "anchor_quote": "All metrics are on the English-to-German translation development set, newstest2013.",
+      "entailed": true,
+      "reason": "The passage explicitly states that all metrics are on the English-to-German translation development set newstest2013, which directly supports the claim that the performance of the Transformer model variations was measured on that set."
+    },
+    {
+      "arm": "before",
+      "source": "1706.03762-attention.pdf",
+      "passage_index": 34,
+      "claim": "Big models were obtained by averaging the last 20 checkpoints.",
+      "anchor_quote": "For the big models, we averaged the last 20 checkpoints.",
+      "entailed": true,
+      "reason": "The passage explicitly states 'For the big models, we averaged the last 20 checkpoints,' which directly matches the claim that big models were obtained by averaging the last 20 checkpoints."
+    },
+    {
+      "arm": "before",
+      "source": "1706.03762-attention.pdf",
+      "passage_index": 33,
+      "claim": "The computational complexity per layer for convolutional layers is O(k * n * d^2).",
+      "anchor_quote": "Convolutional O(k · n · d2)",
+      "entailed": true,
+      "reason": "The passage explicitly gives the computational complexity for convolutional layers as O(k · n · d2), which is equivalent to O(k * n * d^2) as stated in the claim."
+    },
+    {
+      "arm": "before",
+      "source": "1706.03762-attention.pdf",
+      "passage_index": 34,
+      "claim": "Training the Transformer (big) model for the English-to-German task took 3.5 days on 8 P100 GPUs.",
+      "anchor_quote": "Training took 3.5 days on 8 P100 GPUs.",
+      "entailed": false,
+      "reason": "The passage only states the training duration and hardware, but does not specify the model (Transformer big) or the task (English-to-German)."
+    },
+    {
+      "arm": "before",
+      "source": "1706.03762-attention.pdf",
+      "passage_index": 38,
+      "claim": "The model uses sine and cosine functions of different frequencies for positional encoding.",
+      "anchor_quote": "In this work, we use sine and cosine functions of different frequencies",
+      "entailed": false,
+      "reason": "The passage states that sine and cosine functions of different frequencies are used, but does not mention that they are used for positional encoding."
+    },
+    {
+      "arm": "before",
+      "source": "1406.2661-gan.pdf",
+      "passage_index": 4,
+      "claim": "supD U(pg, D) is convex in pg with a unique global optima.",
+      "anchor_quote": "supDU (pg,D ) is convex in pg with a unique global optima as proven in Thm 1",
+      "entailed": true,
+      "reason": "The passage explicitly states that 'supDU (pg,D ) is convex in pg with a unique global optima as proven in Thm 1', which directly matches the claim."
+    },
+    {
+      "arm": "before",
+      "source": "1706.03762-attention.pdf",
+      "passage_index": 33,
+      "claim": "The computational complexity per layer for recurrent layers is O(n * d^2).",
+      "anchor_quote": "Recurrent O(n · d2)",
+      "entailed": true,
+      "reason": "The passage explicitly states 'Recurrent O(n · d2)', which directly matches the claim that the computational complexity per layer for recurrent layers is O(n * d^2)."
+    }
+  ]
 }
