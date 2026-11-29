@@ -246,7 +246,7 @@ quota reset of **2026-11-30T00:00:00Z** (`X-RateLimit-Reset: 1795996800000`).
 Arm A remains 18/53 (16 entailed, rate 0.889 — partial, below the 40 minimum);
 Arm B remains 0/40. The gate is unchanged and not yet evaluable.
 
-**Prepared artifacts (all within `lane/20-faithfulness`, pushed at `7f808b7`):**
+**Prepared artifacts (all within `lane/20-faithfulness`, pushed at `7c6b438`):**
 
 * `lane20-evidence/judge_resume.py` — a **judge-only** harness. It reads the
   frozen checkpoints `claims_before.json` (53 pairs) and `claims_after.json`
