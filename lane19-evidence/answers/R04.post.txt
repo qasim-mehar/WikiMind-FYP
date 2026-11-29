@@ -1,0 +1,5 @@
+question: Who leads Station Gamma?
+answer: Dr. Priya Nair leads Station Gamma [c-3cb660baafb6, c-4b39867bf6de].
+sufficient: true
+verdict: PASS
+failures: 

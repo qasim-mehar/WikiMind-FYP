@@ -1,0 +1,5 @@
+question: How many retired stations use Orion-7?
+answer: There are two retired stations that use the Orion-7 spectrometer: Station Gamma [c-a78c4731d9f5, c-4f215413b6aa] and Station Zeta [c-578f5ff7cab5, c-e19f01ab6597].
+sufficient: true
+verdict: PASS
+failures: 

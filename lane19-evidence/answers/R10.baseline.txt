@@ -1,0 +1,5 @@
+question: What is the highest efficiency among the stations led by Dr. Iris Chen?
+answer: Dr. Iris Chen leads Station Alpha and Station Delta [c-747b962614b8]. Station Alpha recorded an efficiency of 84 percent [c-c61070bf6656], and Station Delta recorded an efficiency of 88 percent [c-8dd1a7dd76cc]. Therefore, the highest efficiency among the stations led by Dr. Iris Chen is 88 percent.
+sufficient: true
+verdict: PASS
+failures: 

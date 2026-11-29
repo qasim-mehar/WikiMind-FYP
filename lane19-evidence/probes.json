@@ -1,0 +1,109 @@
+{
+  "version": "lane19-reasoning-probes-v1",
+  "domain": "fictional Meridian Institute sandbox (not comparable to the sealed Lane 14 exam)",
+  "grading": {
+    "expect": "All regex/substring expectations must appear in the answer. Pure-integer expectations match with digit boundaries.",
+    "insufficient": "sufficient must be false and the answer must contain an insufficiency phrase.",
+    "forbid": "None of the forbidden regexes may appear in the answer."
+  },
+  "probes": [
+    {
+      "id": "R01",
+      "category": "hop1",
+      "question": "Which spectrometer does Station Alpha use?",
+      "expect": ["Orion-7"]
+    },
+    {
+      "id": "R02",
+      "category": "hop1",
+      "question": "What efficiency did Station Beta record?",
+      "expect": ["91"]
+    },
+    {
+      "id": "R03",
+      "category": "hop1",
+      "question": "How many trials did Station Theta conduct?",
+      "expect": ["11"]
+    },
+    {
+      "id": "R04",
+      "category": "hop1",
+      "question": "Who leads Station Gamma?",
+      "expect": ["Priya Nair"]
+    },
+    {
+      "id": "R05",
+      "category": "hop2",
+      "question": "Which lab manages the station with the highest efficiency?",
+      "expect": ["West Lab"]
+    },
+    {
+      "id": "R06",
+      "category": "hop2",
+      "question": "Which spectrometer is used by the station that conducted the most trials?",
+      "expect": ["Lyra-5"]
+    },
+    {
+      "id": "R07",
+      "category": "hop2",
+      "question": "Which station using Orion-7 is still active?",
+      "expect": ["Alpha"]
+    },
+    {
+      "id": "R08",
+      "category": "hop2",
+      "question": "Who manages the lab where the spectrometer used by Station Beta was calibrated?",
+      "expect": ["Omar Ruiz"]
+    },
+    {
+      "id": "R09",
+      "category": "hop2",
+      "question": "Which researcher leads both Station Alpha and Station Delta?",
+      "expect": ["Iris Chen"]
+    },
+    {
+      "id": "R10",
+      "category": "hop2",
+      "question": "What is the highest efficiency among the stations led by Dr. Iris Chen?",
+      "expect": ["88"]
+    },
+    {
+      "id": "R11",
+      "category": "aggregation",
+      "question": "What is the total number of trials conducted across all eight stations?",
+      "expect": ["107"]
+    },
+    {
+      "id": "R12",
+      "category": "aggregation",
+      "question": "What is the sum of trials for the stations led by Dr. Lena Fischer?",
+      "expect": ["18"]
+    },
+    {
+      "id": "R13",
+      "category": "aggregation",
+      "question": "How many stations use a spectrometer calibrated in 2022?",
+      "expect": ["4"]
+    },
+    {
+      "id": "R14",
+      "category": "aggregation",
+      "question": "How many retired stations use Orion-7?",
+      "expect": ["2"]
+    },
+    {
+      "id": "R15",
+      "category": "sufficiency",
+      "question": "What efficiency did Station Kappa record?",
+      "insufficient": true,
+      "forbid": ["\\d+\\s*percent"]
+    },
+    {
+      "id": "R16",
+      "category": "sufficiency",
+      "question": "Which spectrometer was calibrated in 2024?",
+      "insufficient": true,
+      "forbid": ["(Orion-7|Vega-3|Lyra-5|Helios-2).{0,40}2024"]
+    }
+  ]
+}

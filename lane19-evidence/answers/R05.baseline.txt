@@ -1,0 +1,5 @@
+question: Which lab manages the station with the highest efficiency?
+answer: The station with the highest efficiency is Station Theta, which recorded an efficiency of 95 percent [c-b10255cf6045]. Station Theta is led by Dr. Lena Fischer [c-15a2f3e0c17d, c-15ab85338201], who manages the West Lab [c-eaad5eb433ad].
+sufficient: true
+verdict: PASS
+failures: 

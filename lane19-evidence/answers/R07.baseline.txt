@@ -1,0 +1,5 @@
+question: Which station using Orion-7 is still active?
+answer: Station Alpha is the only station using the Orion-7 spectrometer that is still active [c-c86de3165534], [c-e5fbb10121bf]. While Station Gamma and Station Zeta also use the Orion-7 spectrometer, both are retired [c-a78c4731d9f5], [c-4f215413b6aa], [c-578f5ff7cab5], [c-e19f01ab6597].
+sufficient: true
+verdict: PASS
+failures: 

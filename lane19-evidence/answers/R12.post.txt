@@ -1,0 +1,5 @@
+question: What is the sum of trials for the stations led by Dr. Lena Fischer?
+answer: Dr. Lena Fischer leads Station Zeta and Station Theta [c-15a2f3e0c17d]. Station Zeta conducted 7 trials [c-ccc34b06cd48] and Station Theta conducted 11 trials [c-4118629525ca]. The sum of trials for the stations led by Dr. Lena Fischer is 18.
+sufficient: true
+verdict: PASS
+failures: 
