@@ -6,13 +6,10 @@
   "random_order": true,
   "seed": 42,
   "pairs_drafted": 53,
-  "judgments": 18,
-  "entailed": 16,
-  "entailment_rate": 0.8888888888888888,
-  "draft_shadow_usd": 0.08143125,
-  "judge_shadow_usd": 0.0129294,
-  "halt": "HTTP 429 — Ruling 7 halt: OpenRouter judge call failed after 1 attempts: HTTP 429: {\"error\":{\"message\":\"Rate limit exceeded: free-models-per-day. Add 10 credits to unlock 1000 free model requests per day: https://openrouter.ai/settings/credits?utm_source=api&utm_campaign=free_daily_limit\",\"code\":429,\"metadata\":{\"headers\":{\"X-RateLimit-Limit\":\"50\",\"X-RateLimit-Remaining\":\"0\",\"X-RateLimit-Reset\":\"1795996800000\"},\"limit_source\":\"openrouter_free_tier_daily\",\"remedy_hint\":\"Wait for the daily reset (see X-RateLimit-Reset), or purchase credits to raise your free-model daily limit.\",\"provider_name\":null}},\"user_id\":\"user_3KlwHeT6lZCxNAsvn7P2gQ76FRP\"}",
-  "draft_halt": null,
+  "judgments": 27,
+  "entailed": 21,
+  "entailment_rate": 0.7777777777777778,
+  "judge_shadow_usd": 0.03600539999999999,
   "details": [
     {
       "arm": "before",
@@ -175,6 +172,96 @@
       "anchor_quote": "Recurrent O(n · d2)",
       "entailed": true,
       "reason": "The passage explicitly states 'Recurrent O(n · d2)', which directly matches the claim that the computational complexity per layer for recurrent layers is O(n * d^2)."
+    },
+    {
+      "arm": "before",
+      "source": "2005.11401-retro.pdf",
+      "passage_index": 9,
+      "claim": "When retrieval collapses, the RAG model performs equivalently to BART.",
+      "anchor_quote": "the RAG model would perform equivalently to BART.",
+      "entailed": false,
+      "reason": "The passage states that the RAG model would perform equivalently to BART, but does not include the condition 'when retrieval collapses' that is central to the claim. Therefore, the passage does not support the claim's conditional assertion."
+    },
+    {
+      "arm": "before",
+      "source": "1706.03762-attention.pdf",
+      "passage_index": 33,
+      "claim": "In the embedding layers, the model multiplies the weights by the square root of dmodel.",
+      "anchor_quote": "In the embedding layers, we multiply those weights by √dmodel.",
+      "entailed": true,
+      "reason": "The passage explicitly states that in the embedding layers, the weights are multiplied by √dmodel, which matches the claim that the model multiplies the weights by the square root of dmodel."
+    },
+    {
+      "arm": "before",
+      "source": "2005.11401-retro.pdf",
+      "passage_index": 35,
+      "claim": "The T5-large model achieves a score of 28.9 EM on Natural Questions.",
+      "anchor_quote": "T5-large (770M parameters), which achieves a score of 28.9 EM on Natural Questions",
+      "entailed": true,
+      "reason": "The passage explicitly states that T5-large achieves a score of 28.9 EM on Natural Questions, which matches the claim exactly."
+    },
+    {
+      "arm": "before",
+      "source": "2005.11401-retro.pdf",
+      "passage_index": 0,
+      "claim": "The authors report results on both the TriviaQA Web Development split and the TriviaQA official Wikipedia test set.",
+      "anchor_quote": "We report results on both test sets to enable fair comparison to both approaches.",
+      "entailed": false,
+      "reason": "The passage states 'We report results on both test sets' but does not specify which test sets; it does not mention TriviaQA Web Development split or TriviaQA official Wikipedia test set, so it does not support the specific claim."
+    },
+    {
+      "arm": "before",
+      "source": "1406.2661-gan.pdf",
+      "passage_index": 40,
+      "claim": "At the point where pg equals pdata, C(G) achieves the value -log 4.",
+      "anchor_quote": "At that point,C(G) achieves the value− log 4.",
+      "entailed": false,
+      "reason": "The passage states that C(G) achieves the value -log 4 at 'that point' but does not specify that the point is where pg equals pdata. The claim adds the condition 'where pg equals pdata' which is not present in the passage, so the passage does not support the full claim."
+    },
+    {
+      "arm": "before",
+      "source": "1406.2661-gan.pdf",
+      "passage_index": 19,
+      "claim": "Frédéric Bastien rushed a Theano feature to benefit the project.",
+      "anchor_quote": "Fr´ed´eric Bastien who rushed a Theano feature speciﬁcally to beneﬁt this project.",
+      "entailed": true,
+      "reason": "The passage explicitly states that Frédéric Bastien rushed a Theano feature specifically to benefit the project, which directly supports the claim."
+    },
+    {
+      "arm": "before",
+      "source": "1406.2661-gan.pdf",
+      "passage_index": 37,
+      "claim": "Learned approximate inference can be performed by training an auxiliary network to predict z given x.",
+      "anchor_quote": "Learned approximate inference can be performed by training an auxiliary network to predict z\ngiven x.",
+      "entailed": true,
+      "reason": "The passage is identical to the claim, directly stating that learned approximate inference can be performed by training an auxiliary network to predict z given x."
+    },
+    {
+      "arm": "before",
+      "source": "2005.11401-retro.pdf",
+      "passage_index": 45,
+      "claim": "The decoding procedure for RAG-Sequence that involves additional forward passes to estimate hypothesis probability is called Thorough Decoding.",
+      "anchor_quote": "We refer to this decoding procedure as “Thorough Decoding.”",
+      "entailed": false,
+      "reason": "The passage only states that the decoding procedure is called 'Thorough Decoding' but does not mention RAG-Sequence, additional forward passes, or hypothesis probability estimation, which are key details in the claim."
+    },
+    {
+      "arm": "before",
+      "source": "2005.11401-retro.pdf",
+      "passage_index": 35,
+      "claim": "The T5-large model has 770M parameters.",
+      "anchor_quote": "T5-large (770M parameters)",
+      "entailed": true,
+      "reason": "The passage explicitly states 'T5-large (770M parameters)', which directly supports the claim that the T5-large model has 770M parameters."
+    },
+    {
+      "arm": "before",
+      "source": "1706.03762-attention.pdf",
+      "passage_index": 41,
+      "claim": "The 4-layer Transformer model achieved an F1 score of 92.7 in the semi-supervised setting.",
+      "anchor_quote": "Transformer (4 layers) semi-supervised 92.7",
+      "entailed": null,
+      "reason": "judge error: OpenRouter transport error: _ssl.c:999: The handshake operation timed out"
     }
   ]
 }

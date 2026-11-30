@@ -281,3 +281,55 @@ ad368a3c86c156f3b695517a5373f1a53e318cb96ef7a0` (18 files, 18 CRLF line
 endings, 0 bare LF), produced by `manifest.py` with the Ruling 31 `git ls-files`
 assertion that every listed path is git-tracked. The scheduled judging run MUST
 regenerate it again once `judgments_*.json` / `RESUME-STATUS.json` are final.
+
+---
+
+## Measurement resumption — 2026-11-30 — STOP (quota-blocked, gate FAILED)
+
+The harness ran from the frozen checkpoints only. `judge_resume.py --check`
+confirmed `before_reset: false` at 2026-11-30T15:33:58Z and a present key. No
+claim was drafted, regenerated or redrafted; `measure.py` was not used.
+
+| | Arm A (control, pre-fix) | Arm B (treatment, fixed) |
+| --- | --- | --- |
+| Pairs drafted | 53 | 40 |
+| Judgments obtained | **27** (below the 40 minimum) | **40** (complete) |
+| Entailed / judged | **21 / 27** | **30 / 40** |
+| Faithfulness rate | 0.7778 — partial, non-compliant | **0.750** — complete |
+| Failed to complete | 1 (SSL handshake timeout, retried next run) | 0 |
+| Halt | second consecutive HTTP 429 | — (all pairs judged) |
+
+**Gate verdict: NOT COMPLETE — honest negative result.** The gate is unchanged
+(`Arm B >= 0.90 AND Arm B > Arm A`). Arm B's fully-compliant rate of **30/40 =
+0.750** is below 0.90, so the first conjunct fails outright. Arm A is **13
+judgments short** of the 40 minimum (21/27, n = 27 < 40), so its rate is not a
+valid gate input; the observed direction is B (0.750) < A (0.7778), i.e. **no
+improvement is demonstrated**. No `COMPILE_PROMPT_VERSION` bump, no merge, no
+main push. (Caveat retained from the harness limitations: these are ANALYZE-stage
+pairs, a different population from Lane 14's answer-path citations.)
+
+**Halt:** OpenRouter `free-models-per-day` reached `X-RateLimit-Remaining: 0`
+at 2026-11-30T15:53:30Z (`X-RateLimit-Reset: 1796083200000` =
+2026-12-01T00:00:00Z). The mandatory policy was honored: first 429 → wait 60 s →
+retry once → second consecutive 429 → STOP. No model substitution, no paid-tier
+escalation, no extra retries (Ruling 7). The scheduled 2026-12-01T00:02Z and
+2026-12-02T00:02Z continuations will resume Arm A's remaining 26 pairs —
+including the one transient SSL failure — so both arms can be reported at full
+n; this cannot change the Arm B < 0.90 verdict.
+
+**Deviations:** none in measurement settings — same passages, same pinned
+non-Gemini judge, same SYSTEM/SCHEMA/escaping/call site, seed 42, 4.5 s pacing.
+Operational notes: the first invocation was interrupted by the operator after 7
+Arm-B judgments and was resumed idempotently from checkpoints (no pair re-judged);
+one non-429 judge call failed with an SSL handshake timeout and was recorded as
+`entailed: null`, to be retried. No frozen file, `qa/`, `llm/cost.py`, migration,
+or live corpus was touched.
+
+**Spend (shadow, production list prices; actual $0.00):** this resumption added
+49 metered judge calls / **$0.04130940** shadow over two invocations. Cumulative
+ledgers: `draft_costs.jsonl` 186 events / **$0.31934450**;
+`judge_costs.jsonl` 83 events / **$0.07152000**; **total $0.39086450** shadow.
+
+**Gate C manifest regenerated:** `2501c20704947e3e9eeab7607be12323514172ae2722cd5b374a85d23d83a1c8`
+(19 files, 19 CRLF line endings, 0 bare LF), produced by `manifest.py` with the
+Ruling 31 `git ls-files` assertion that every listed path is git-tracked.
