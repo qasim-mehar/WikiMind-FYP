@@ -453,6 +453,14 @@ Standalone module entry points also exist: `python -m wikimind.parse.cli`, `.ind
 
 ### Worktree protocol
 
+**GOVERNANCE RULE — WORKTREE ISOLATION (standing).** Every executor session MUST operate in its own working copy (or a fresh clone). Sharing a single checkout between concurrent agents is **PROHIBITED**:
+
+```sh
+git worktree add ../wikimind-<lane> <branch>
+```
+
+**Rationale:** during Lanes 19–21 a concurrent agent switched a shared checkout to `lane/21` mid-run, causing Lane 19's first commits to land on the wrong branch (recovered by cherry-pick, published history untouched). Worktrees make cross-lane contamination structurally impossible. **Violation:** automatic STOP and re-verification of every commit made in the affected session.
+
 | Lane | Worktree | Branch | Owns |
 | --- | --- | --- | --- |
 | L0 trunk | `..\WikiMind-L0` | `lane/0-trunk` | pyproject, schema, DB, CI, dev docs |
@@ -486,6 +494,7 @@ Rules for every lane: stay inside your owned files (read anything, write only yo
 
 **Governance & scope**
 - Never edit frozen documents from a lane branch (`DECISIONS.md`, `PROJECT.md`, `V0_PROTOCOL.md`, `PRE_REGISTRATION.md`, `docs/contracts/`). `V0-NOTES.md` is append-only. A change needs explicit human authorization and a new dated entry naming what it replaces.
+- Worktree isolation is mandatory (standing rule in §10): each executor session MUST use its own worktree (`git worktree add ../wikimind-<lane> <branch>`) or a fresh clone. Sharing a checkout between concurrent agents is PROHIBITED; violation is an automatic STOP and re-verification of every commit in the affected session.
 - Stay inside your lane's files. Do not touch another lane's code or `pyproject.toml`. The agent may commit and push lane branches (Ruling 28(1)); never force-push or rewrite published history (Ruling 28(3)). Merges into main and pushes of main are human actions only.
 - If asked to build a web UI, auth, or graph view, note that these are out of Stage 1 scope and require a human decision. The Lane 17 `src/wikimind/webapp/` prototype is the narrow exception already authorized: local-only, loopback-bound, no auth; it is a developer tool, not the Stage 1 product interface.
 
