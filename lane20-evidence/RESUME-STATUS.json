@@ -1,5 +1,5 @@
 {
-  "run_at_utc": "2026-11-30T15:53:30.240395+00:00",
+  "run_at_utc": "2026-12-01T15:00:59.187936+00:00",
   "quota_reset_utc": "2026-11-30T00:00:00+00:00",
   "model": "nvidia/nemotron-3-ultra-550b-a55b:free",
   "family": "nvidia (non-Gemini)",
@@ -17,20 +17,20 @@
     },
     "before": {
       "pairs_drafted": 53,
-      "judgments": 27,
-      "entailed": 21,
-      "entailment_rate": 0.7777777777777778,
+      "judgments": 53,
+      "entailed": 39,
+      "entailment_rate": 0.7358490566037735,
       "failed_to_complete": 1,
-      "judge_shadow_usd": 0.03600539999999999
+      "judge_shadow_usd": 0.062446199999999986
     }
   },
-  "judge_shadow_usd_total_ledger": 0.07152000000000001,
-  "run_shadow_usd": 0.0374904,
-  "halt": "HTTP 429 — Ruling 7 halt: OpenRouter judge call failed after 1 attempts: HTTP 429: {\"error\":{\"message\":\"Rate limit exceeded: free-models-per-day. Add 10 credits to unlock 1000 free model requests per day: https://openrouter.ai/settings/credits?utm_source=api&utm_campaign=free_daily_limit\",\"code\":429,\"metadata\":{\"headers\":{\"X-RateLimit-Limit\":\"50\",\"X-RateLimit-Remaining\":\"0\",\"X-RateLimit-Reset\":\"1796083200000\"},\"limit_source\":\"openrouter_free_tier_daily\",\"remedy_hint\":\"Wait for the daily reset (see X-RateLimit-Reset), or purchase credits to raise your free-model daily limit.\",\"provider_name\":null}},\"user_id\":\"user_3KlwHeT6lZCxNAsvn7P2gQ76FRP\"}",
+  "judge_shadow_usd_total_ledger": 0.09796080000000001,
+  "run_shadow_usd": 0.0264408,
+  "halt": null,
   "gate": {
-    "gate": "NOT EVALUABLE",
-    "reason": "minimum 40 judgments per arm not met",
-    "arm_a_judgments": 27,
-    "arm_b_judgments": 40
+    "gate": "FAIL",
+    "arm_b_rate": 0.75,
+    "arm_a_rate": 0.7358490566037735,
+    "criterion": "Arm B >= 0.90 AND Arm B > Arm A"
   }
 }

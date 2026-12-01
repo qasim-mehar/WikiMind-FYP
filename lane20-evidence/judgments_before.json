@@ -6,10 +6,10 @@
   "random_order": true,
   "seed": 42,
   "pairs_drafted": 53,
-  "judgments": 27,
-  "entailed": 21,
-  "entailment_rate": 0.7777777777777778,
-  "judge_shadow_usd": 0.03600539999999999,
+  "judgments": 53,
+  "entailed": 39,
+  "entailment_rate": 0.7358490566037735,
+  "judge_shadow_usd": 0.062446199999999986,
   "details": [
     {
       "arm": "before",
@@ -262,6 +262,240 @@
       "anchor_quote": "Transformer (4 layers) semi-supervised 92.7",
       "entailed": null,
       "reason": "judge error: OpenRouter transport error: _ssl.c:999: The handshake operation timed out"
+    },
+    {
+      "arm": "before",
+      "source": "1706.03762-attention.pdf",
+      "passage_index": 41,
+      "claim": "The 4-layer Transformer model achieved an F1 score of 92.7 in the semi-supervised setting.",
+      "anchor_quote": "Transformer (4 layers) semi-supervised 92.7",
+      "entailed": false,
+      "reason": "The passage does not mention F1 score; it only lists 'Transformer (4 layers) semi-supervised 92.7' without specifying the evaluation metric."
+    },
+    {
+      "arm": "before",
+      "source": "1706.03762-attention.pdf",
+      "passage_index": 33,
+      "claim": "The computational complexity per layer for restricted self-attention is O(r * n * d).",
+      "anchor_quote": "Self-Attention (restricted) O(r · n · d)",
+      "entailed": true,
+      "reason": "The passage explicitly states 'Self-Attention (restricted) O(r · n · d)', which directly matches the claim that the computational complexity per layer for restricted self-attention is O(r * n * d)."
+    },
+    {
+      "arm": "before",
+      "source": "1706.03762-attention.pdf",
+      "passage_index": 29,
+      "claim": "A recurrent layer requires O(n) sequential operations.",
+      "anchor_quote": "a recurrent layer requires O(n) sequential operations.",
+      "entailed": true,
+      "reason": "The passage directly states the same claim: 'a recurrent layer requires O(n) sequential operations.'"
+    },
+    {
+      "arm": "before",
+      "source": "1706.03762-attention.pdf",
+      "passage_index": 31,
+      "claim": "The encoder is composed of a stack of 6 identical layers.",
+      "anchor_quote": "The encoder is composed of a stack of N = 6 identical layers.",
+      "entailed": true,
+      "reason": "The passage explicitly states that the encoder is composed of a stack of N = 6 identical layers, which directly supports the claim that it is composed of a stack of 6 identical layers."
+    },
+    {
+      "arm": "before",
+      "source": "1706.03762-attention.pdf",
+      "passage_index": 12,
+      "claim": "The authors call their attention mechanism Scaled Dot-Product Attention.",
+      "anchor_quote": "We call our particular attention \"Scaled Dot-Product Attention\"",
+      "entailed": true,
+      "reason": "The passage explicitly states 'We call our particular attention \"Scaled Dot-Product Attention\"', which directly supports the claim that the authors call their attention mechanism Scaled Dot-Product Attention."
+    },
+    {
+      "arm": "before",
+      "source": "2005.11401-retro.pdf",
+      "passage_index": 45,
+      "claim": "The decoding procedure for RAG-Sequence that approximates pθ(y|x,zi) as 0 for hypotheses not generated during beam search is called Fast Decoding.",
+      "anchor_quote": "We refer to this decoding procedure as “Fast Decoding.”",
+      "entailed": false,
+      "reason": "The passage only states the name \"Fast Decoding\" without describing the decoding procedure or its approximation of pθ(y|x,zi) as 0 for hypotheses not generated during beam search, so it does not support the claim."
+    },
+    {
+      "arm": "before",
+      "source": "1706.03762-attention.pdf",
+      "passage_index": 34,
+      "claim": "The Transformer (big) model achieved a BLEU score of 41.0 on the WMT 2014 English-to-French translation task.",
+      "anchor_quote": "On the WMT 2014 English-to-French translation task, our big model achieves a BLEU score of 41.0",
+      "entailed": true,
+      "reason": "The passage explicitly states that the big model achieves a BLEU score of 41.0 on the WMT 2014 English-to-French translation task, which matches the claim."
+    },
+    {
+      "arm": "before",
+      "source": "1706.03762-attention.pdf",
+      "passage_index": 41,
+      "claim": "The vocabulary size for the WSJ-only training setting was 16,000 tokens.",
+      "anchor_quote": "We used a vocabulary of 16K tokens for the WSJ only setting",
+      "entailed": true,
+      "reason": "The passage explicitly states 'We used a vocabulary of 16K tokens for the WSJ only setting', which directly matches the claim that the vocabulary size was 16,000 tokens (16K = 16,000)."
+    },
+    {
+      "arm": "before",
+      "source": "1706.03762-attention.pdf",
+      "passage_index": 12,
+      "claim": "The output of the Scaled Dot-Product Attention function is computed as softmax(QK^T / sqrt(dk))V.",
+      "anchor_quote": "Attention(Q, K, V) = softmax(QK T√dk )V",
+      "entailed": false,
+      "reason": "The passage writes the attention formula as 'softmax(QK T√dk )V', which lacks the explicit division by sqrt(dk) and the transpose notation on K found in the claim ('softmax(QK^T / sqrt(dk))V'). The notation 'T√dk' is ambiguous and does not clearly convey the scaling by 1/sqrt(dk). Therefore, the passage does not support the claim."
+    },
+    {
+      "arm": "before",
+      "source": "1406.2661-gan.pdf",
+      "passage_index": 37,
+      "claim": "A conditional generative model p(x|c) can be obtained by adding c as input to both G and D.",
+      "anchor_quote": "A conditional generative modelp(x| c) can be obtained by adding c as input to bothG andD.",
+      "entailed": true,
+      "reason": "The passage directly states that a conditional generative model p(x|c) can be obtained by adding c as input to both G and D, which matches the claim exactly."
+    },
+    {
+      "arm": "before",
+      "source": "1706.03762-attention.pdf",
+      "passage_index": 43,
+      "claim": "Most competitive neural sequence transduction models utilize an encoder-decoder structure.",
+      "anchor_quote": "Most competitive neural sequence transduction models have an encoder-decoder structure",
+      "entailed": true,
+      "reason": "The passage states 'Most competitive neural sequence transduction models have an encoder-decoder structure', which directly matches the claim that they 'utilize an encoder-decoder structure' (synonymous phrasing)."
+    },
+    {
+      "arm": "before",
+      "source": "1406.2661-gan.pdf",
+      "passage_index": 2,
+      "claim": "The new framework uses backpropagation to obtain gradients.",
+      "anchor_quote": "only backprop is used to obtain gradients",
+      "entailed": true,
+      "reason": "The passage states 'only backprop is used to obtain gradients', which directly supports the claim that the framework uses backpropagation to obtain gradients."
+    },
+    {
+      "arm": "before",
+      "source": "1706.03762-attention.pdf",
+      "passage_index": 33,
+      "claim": "The computational complexity per layer for self-attention is O(n^2 * d).",
+      "anchor_quote": "Self-Attention O(n2 · d)",
+      "entailed": true,
+      "reason": "The passage states 'Self-Attention O(n2 · d)', which is a common shorthand for O(n^2 * d), matching the claim's computational complexity per layer for self-attention."
+    },
+    {
+      "arm": "before",
+      "source": "2005.11401-retro.pdf",
+      "passage_index": 35,
+      "claim": "RAG-Sequence achieves a score of 44.5 EM on Natural Questions.",
+      "anchor_quote": "substantially below the 44.5 that RAG-Sequence achieves",
+      "entailed": false,
+      "reason": "The passage mentions a score of 44.5 achieved by RAG-Sequence but does not specify the metric (EM) or dataset (Natural Questions), so it does not fully support the claim."
+    },
+    {
+      "arm": "before",
+      "source": "2005.11401-retro.pdf",
+      "passage_index": 5,
+      "claim": "The MSMARCO NLG task used to test RAG is version 2.1.",
+      "anchor_quote": "we use the MSMARCO NLG task v2.1",
+      "entailed": true,
+      "reason": "The passage explicitly states 'we use the MSMARCO NLG task v2.1', directly supporting the claim that the MSMARCO NLG task used to test RAG is version 2.1."
+    },
+    {
+      "arm": "before",
+      "source": "2005.11401-retro.pdf",
+      "passage_index": 35,
+      "claim": "The RAG models contain 406M trainable parameters from BART-large.",
+      "anchor_quote": "406M trainable parameters from BART-large",
+      "entailed": false,
+      "reason": "The passage only states '406M trainable parameters from BART-large' but does not mention RAG models, so it does not support the claim that RAG models contain those parameters."
+    },
+    {
+      "arm": "before",
+      "source": "1706.03762-attention.pdf",
+      "passage_index": 38,
+      "claim": "The model contains no recurrence and no convolution.",
+      "anchor_quote": "Since our model contains no recurrence and no convolution",
+      "entailed": true,
+      "reason": "The passage explicitly states 'our model contains no recurrence and no convolution', which directly matches the claim."
+    },
+    {
+      "arm": "before",
+      "source": "2005.11401-retro.pdf",
+      "passage_index": 7,
+      "claim": "RAG-Token performs better than RAG-Sequence on Jeopardy question generation.",
+      "anchor_quote": "RAG-Token performs better than RAG-Sequence on Jeopardy question generation",
+      "entailed": true,
+      "reason": "The passage directly states that RAG-Token performs better than RAG-Sequence on Jeopardy question generation, which matches the claim."
+    },
+    {
+      "arm": "before",
+      "source": "2005.11401-retro.pdf",
+      "passage_index": 7,
+      "claim": "BART's parametric knowledge is sufficient to complete the titles of books like 'The Sun Also Rises' and 'A Farewell to Arms'.",
+      "anchor_quote": "the model’s parametric knowledge is sufﬁcient to complete the titles.",
+      "entailed": false,
+      "reason": "The passage only states a generic claim that 'the model’s parametric knowledge is sufficient to complete the titles' without specifying the model as BART or mentioning the specific books 'The Sun Also Rises' and 'A Farewell to Arms'. Therefore, it does not support the specific claim about BART and those titles."
+    },
+    {
+      "arm": "before",
+      "source": "1706.03762-attention.pdf",
+      "passage_index": 12,
+      "claim": "Additive attention computes the compatibility function using a feed-forward network with a single hidden layer.",
+      "anchor_quote": "Additive attention computes the compatibility function using a feed-forward network witha single hidden layer.",
+      "entailed": true,
+      "reason": "The passage states exactly the same content as the claim, with only a minor typographical difference ('witha' vs 'with a'), which does not affect the meaning."
+    },
+    {
+      "arm": "before",
+      "source": "2005.11401-retro.pdf",
+      "passage_index": 16,
+      "claim": "RAG models obtain state of the art results on open-domain QA.",
+      "anchor_quote": "our RAG models obtain state of the art results on open-domain QA",
+      "entailed": true,
+      "reason": "The passage explicitly states that the authors' RAG models achieve state-of-the-art results on open-domain QA, directly supporting the claim."
+    },
+    {
+      "arm": "before",
+      "source": "2005.11401-retro.pdf",
+      "passage_index": 18,
+      "claim": "RAG models set the state of the art on three open domain QA tasks.",
+      "anchor_quote": "set the state of the art on three open domain QA tasks",
+      "entailed": false,
+      "reason": "The passage states 'set the state of the art on three open domain QA tasks' but does not mention 'RAG models' as the subject that achieved this. The claim specifically attributes the achievement to RAG models, which is not supported by the passage alone."
+    },
+    {
+      "arm": "before",
+      "source": "1706.03762-attention.pdf",
+      "passage_index": 41,
+      "claim": "The 4-layer Transformer model achieved an F1 score of 91.3 in the WSJ-only discriminative setting.",
+      "anchor_quote": "Transformer (4 layers) WSJ only, discriminative 91.3",
+      "entailed": true,
+      "reason": "The passage explicitly lists 'Transformer (4 layers) WSJ only, discriminative 91.3', which directly corresponds to the claim that the 4-layer Transformer model achieved an F1 score of 91.3 in the WSJ-only discriminative setting."
+    },
+    {
+      "arm": "before",
+      "source": "1406.2661-gan.pdf",
+      "passage_index": 2,
+      "claim": "The new framework lacks an explicit representation of pg(x).",
+      "anchor_quote": "there is no explicit representation ofpg(x)",
+      "entailed": true,
+      "reason": "The passage directly states 'there is no explicit representation of pg(x)', which matches the claim that the new framework lacks an explicit representation of pg(x)."
+    },
+    {
+      "arm": "before",
+      "source": "2005.11401-retro.pdf",
+      "passage_index": 7,
+      "claim": "RAG-Token and RAG-Sequence outperform BART on Q-BLEU-1 for Jeopardy question generation.",
+      "anchor_quote": "both models outperforming BART on Q-BLEU-1",
+      "entailed": false,
+      "reason": "The passage states only that 'both models outperforming BART on Q-BLEU-1' without specifying the task (Jeopardy question generation) or naming the models as RAG-Token and RAG-Sequence."
+    },
+    {
+      "arm": "before",
+      "source": "2005.11401-retro.pdf",
+      "passage_index": 36,
+      "claim": "Specificity is defined as high mutual dependence between the input and output.",
+      "anchor_quote": "speciﬁcity as high mutual dependence between the input and output",
+      "entailed": true,
+      "reason": "The passage explicitly states 'specificity as high mutual dependence between the input and output', which directly matches the claim that specificity is defined as high mutual dependence between the input and output."
     }
   ]
 }

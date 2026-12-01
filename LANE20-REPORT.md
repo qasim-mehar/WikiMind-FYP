@@ -333,3 +333,48 @@ ledgers: `draft_costs.jsonl` 186 events / **$0.31934450**;
 **Gate C manifest regenerated:** `2501c20704947e3e9eeab7607be12323514172ae2722cd5b374a85d23d83a1c8`
 (19 files, 19 CRLF line endings, 0 bare LF), produced by `manifest.py` with the
 Ruling 31 `git ls-files` assertion that every listed path is git-tracked.
+
+---
+
+## Measurement resumption — 2026-12-01 — COMPLETE, gate FAILED (honest negative)
+
+The quota reset (`X-RateLimit-Reset: 1796083200000` = 2026-12-01T00:00:00Z) was
+reached. `judge_resume.py --check` at 2026-12-01T14:49:25Z confirmed
+`before_reset: false` and `openrouter_key_present: true`. The judge-only harness
+ran from the frozen checkpoints: **no claim was drafted, regenerated or
+redrafted, and `measure.py` was not used.** Arm B needed no work (already 40/40);
+Arm A's remaining 26 pairs (including the one transient SSL failure) were judged
+in this run. No halt occurred and no 429 was returned.
+
+| | Arm A (control, pre-fix) | Arm B (treatment, fixed) |
+| --- | --- | --- |
+| Pairs drafted | 53 | 40 |
+| Judgments obtained | **53 / 53** | **40 / 40** |
+| Entailed / judged | **39 / 53** | **30 / 40** |
+| Faithfulness rate | **39/53 = 0.7358** | **30/40 = 0.7500** |
+| Failed to complete | 0 (one stale `null` record retained append-only; its pair was subsequently judged) | 0 |
+
+**Gate verdict: FAIL — honest negative result.** Gate unchanged
+(`Arm B >= 0.90 AND Arm B > Arm A`). Arm B's full-sample rate of **30/40 =
+0.750** is below 0.90, so the first conjunct fails outright. Arm B does exceed
+Arm A (**0.750 > 0.7358**), but that directional result cannot satisfy the gate.
+Both arms now meet the 40-judgment minimum, so the gate is fully evaluable and is
+recorded as **FAIL**. No `COMPILE_PROMPT_VERSION` bump, no merge, no main push.
+(Caveat retained: these are ANALYZE-stage pairs, a different population from
+Lane 14's answer-path citations.)
+
+**Deviation note (reporting only):** `RESUME-STATUS.json` reports
+`failed_to_complete: 1` for Arm A because the earlier SSL-failure detail
+(`entailed: null`) is retained in the append-only checkpoint. That same pair was
+re-judged successfully in this run, so all 53 unique pairs now have exactly one
+valid judgment (verified: 53 unique valid pair keys, no duplicates, no unjudged
+pairs). The count is a stale append-only artifact, not a shortfall.
+
+**Spend (shadow, production list prices; actual $0.00):** this invocation added
+**26** metered judge calls / **$0.02644080** shadow. Cumulative ledgers:
+`draft_costs.jsonl` 186 events / **$0.31934450**; `judge_costs.jsonl` 109 events /
+**$0.09796080**; **total $0.41730530** shadow.
+
+**Gate C manifest regenerated:** `c9a1b114e8922569371ef8247d57646456eb32b9763b5da3c3f12e55d6f4b0b8`
+(19 files, 19 CRLF line endings, 0 bare LF), produced by `manifest.py` with the
+Ruling 31 `git ls-files` assertion that every listed path is git-tracked.
