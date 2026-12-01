@@ -335,3 +335,24 @@ ruling's own text in `V0-NOTES.md`, and one landing the `AGENTS.md` state
 refresh for the merged lanes 13-17. No other main commit is authorized
 by this ruling.
 Authorized by Qasim, 2026-11-27.
+
+## Lane 20 addendum (2026-12-01) — faithfulness repair, dual-arm measurement
+
+Tip `f1b855d` on `lane/20-faithfulness`, unmerged by design. The
+pre-registered gate (Arm B >= 0.90 AND Arm B > Arm A) **FAILED**: Arm A
+(pre-fix) 39/53 = 0.7358; Arm B (repaired ANALYZE) 30/40 = 0.7500. The
+direction is positive (+1.4 pp) but non-significant and far below the gate.
+
+Conclusion: over-specification was not the dominant faithfulness failure
+mode. The ANALYZE rules 3/4/7 + WRITE rule 2 repair is **not merged**;
+`compile-v0` stands on `main`. Evidence: `lane20-evidence/` (Gate C manifest
+`c9a1b114e8922569371ef8247d57646456eb32b9763b5da3c3f12e55d6f4b0b8`); the
+`PROMPT-CHANGELOG.md` entry is retained as the diagnosis record only.
+
+Any further round requires a new written hypothesis from residual
+failure-mode analysis of Arm B's 10 non-entailments, fresh equal-n pairs
+(>= 40 per arm), and pre-registration before judging. Measurement was
+judge-only from the frozen checkpoints; no claims were redrafted. Actual
+spend $0.00; cumulative shadow $0.41730530 at production list prices.
+
+Authorized by Qasim, 2026-12-01.
