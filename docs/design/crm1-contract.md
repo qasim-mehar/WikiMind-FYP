@@ -1,7 +1,10 @@
-# CRM-1 Contract — Conversational Research Memory (FROZEN pending D15 adoption)
+# CRM-1 Contract — Conversational Research Memory (FROZEN, adopted by D15)
 
 Status: **frozen interface spec v1** for the CRM-1 campaign (lanes P1–P7),
-adopted when the human signs the companion `crm1-rulings-draft.md` (D15).
+adopted 2026-12-07: D15 in `DECISIONS.md`, Ruling 32 in `V0-NOTES.md`, and
+the CRM-1 amendment in `docs/contracts/schema.md` (governance commit
+`569cfb4` on `main`; the `crm1-rulings-draft.md` companion was consumed
+and retired by that commit).
 Freeze: P0 lane `lane/crm1-contract`, 2026-12-07. Independent quality pass
 (P0 §7) returned NOT-READY with 10 BLOCKER / 20 MAJOR / 8 MINOR findings;
 this revision remediates all of them (see §9).
