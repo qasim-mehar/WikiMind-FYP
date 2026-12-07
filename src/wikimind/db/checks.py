@@ -29,6 +29,9 @@ EXPECTED_TABLES = (
     "events",
     "compile_runs",
     "compile_units",
+    "conversations",
+    "messages",
+    "chat_proposals",
 )
 
 ENUM_COLUMNS: dict[tuple[str, str], tuple[str, ...]] = {
@@ -51,7 +54,17 @@ ENUM_COLUMNS: dict[tuple[str, str], tuple[str, ...]] = {
         "measured_by",
     ),
     ("jobs", "state"): ("queued", "running", "done", "failed", "crashed"),
+    ("conversations", "status"): ("active", "archived"),
+    ("messages", "role"): ("user", "assistant", "system"),
+    ("messages", "turn_kind"): ("meta", "followup", "standalone"),
+    ("messages", "tier"): ("A", "B", "C", "meta", "clarify"),
+    ("chat_proposals", "kind"): ("summary", "synthesis"),
+    ("chat_proposals", "status"): ("pending", "applied", "rejected", "superseded"),
 }
+
+# NULL is valid only for these enum columns (CRM-1 contract §a); every other
+# registered column keeps rejecting NULL.
+NULLABLE_ENUM_COLUMNS = frozenset({("messages", "turn_kind"), ("messages", "tier")})
 
 ORPHAN_QUERIES: dict[str, str] = {
     "claims": """
@@ -99,6 +112,20 @@ ORPHAN_QUERIES: dict[str, str] = {
            OR d.id IS NULL
            OR n.project_id <> s.project_id
            OR d.project_id <> s.project_id
+    """,
+    "messages": """
+        SELECT count(*)
+        FROM messages m
+        LEFT JOIN conversations c
+          ON c.id = m.conversation_id AND c.project_id = m.project_id
+        WHERE c.id IS NULL
+    """,
+    "chat_proposals": """
+        SELECT count(*)
+        FROM chat_proposals p
+        LEFT JOIN conversations c
+          ON c.id = p.conversation_id AND c.project_id = p.project_id
+        WHERE c.id IS NULL
     """,
 }
 
@@ -284,12 +311,22 @@ def pgvector_version(conn: psycopg.Connection) -> str | None:
 
 def _check_enums(conn: psycopg.Connection, report: CheckReport) -> None:
     for (table, column), values in ENUM_COLUMNS.items():
-        query = sql.SQL("SELECT count(*) FROM {} WHERE {} IS NULL OR {} NOT IN ({})").format(
-            sql.Identifier(table),
-            sql.Identifier(column),
-            sql.Identifier(column),
-            sql.SQL(", ").join(sql.Literal(value) for value in values),
-        )
+        if (table, column) in NULLABLE_ENUM_COLUMNS:
+            query = sql.SQL(
+                "SELECT count(*) FROM {} WHERE {} IS NOT NULL AND {} NOT IN ({})"
+            ).format(
+                sql.Identifier(table),
+                sql.Identifier(column),
+                sql.Identifier(column),
+                sql.SQL(", ").join(sql.Literal(value) for value in values),
+            )
+        else:
+            query = sql.SQL("SELECT count(*) FROM {} WHERE {} IS NULL OR {} NOT IN ({})").format(
+                sql.Identifier(table),
+                sql.Identifier(column),
+                sql.Identifier(column),
+                sql.SQL(", ").join(sql.Literal(value) for value in values),
+            )
         try:
             count = int(conn.execute(query).fetchone()[0])
         except psycopg.Error as exc:
@@ -303,6 +340,41 @@ def _check_enums(conn: psycopg.Connection, report: CheckReport) -> None:
                 "enum.invalid_value",
                 f"{table}.{column} contains {count} value(s) outside its domain",
             )
+
+
+def _check_message_citations(conn: psycopg.Connection, report: CheckReport) -> None:
+    """Every stored citation snapshot element must carry a well-formed UUID."""
+
+    try:
+        count = int(
+            conn.execute(
+                """
+                SELECT count(*)
+                FROM messages m
+                WHERE CASE
+                    WHEN jsonb_typeof(m.citations) <> 'array' THEN true
+                    ELSE EXISTS (
+                        SELECT 1
+                        FROM jsonb_array_elements(m.citations) elem
+                        WHERE jsonb_typeof(elem) <> 'object'
+                           OR elem->>'claim_id' IS NULL
+                           OR elem->>'claim_id' !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+                   )
+                END
+                """
+            ).fetchone()[0]
+        )
+    except psycopg.Error as exc:
+        report.error(
+            "messages.query_failed",
+            f"could not check message citations: {redact(exc)}",
+        )
+        return
+    if count:
+        report.error(
+            "messages.citation_claim_id",
+            f"{count} message(s) have citation(s) with a malformed claim_id",
+        )
 
 
 def _check_embeddings(conn: psycopg.Connection, report: CheckReport) -> None:
@@ -384,6 +456,7 @@ def run_checks(
     _check_edge_provenance(conn, report)
     _check_claim_document_provenance(conn, report)
     _check_enums(conn, report)
+    _check_message_citations(conn, report)
     _check_embeddings(conn, report)
     return report
 

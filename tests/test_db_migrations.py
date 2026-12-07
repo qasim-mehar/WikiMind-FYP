@@ -30,6 +30,7 @@ def test_migrations_apply_once(empty_db_dsn: str) -> None:
         "002_channels_per_document.sql",
         "003_compile_runs.sql",
         "004_compile_units.sql",
+        "005_conversations.sql",
     ]
     assert run_migrations(empty_db_dsn) == []
 
