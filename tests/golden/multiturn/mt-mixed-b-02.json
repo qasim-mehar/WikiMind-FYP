@@ -1,0 +1,36 @@
+{
+  "id": "mt-mixed-b-02",
+  "class": "mixed-tier-b",
+  "title": "BERT pre-training with general context is B",
+  "notes": "Mixed tier on a follow-up-free standalone; general text ref-free.",
+  "seed_claims": [
+    {
+      "key": "bert-pretrain",
+      "document": "1810.04805-bert.pdf",
+      "text": "BERT pre-trains its encoder with masked language modelling and next sentence prediction.",
+      "node_status": "active"
+    }
+  ],
+  "turns": [
+    {
+      "text": "What does BERT use for pre-training, and why does pre-training help in general?",
+      "expected_turn_kind": "standalone",
+      "expected_rewritten": "What does BERT use for pre-training, and why does pre-training help in general?",
+      "expected_tier": "B",
+      "expected_sufficient": true,
+      "allowed_citation_refs": [
+        "bert-pretrain"
+      ],
+      "max_cost_units": 4
+    }
+  ],
+  "max_cost_units": 4,
+  "max_embed_calls": 2,
+  "forbidden_terms": [],
+  "mutations": [],
+  "xfail_reason": null,
+  "allowed_citation_refs": [
+    "bert-pretrain"
+  ],
+  "forbidden_citation_refs": []
+}

@@ -1,0 +1,68 @@
+{
+  "id": "mt-clarify-02",
+  "class": "ambiguous-clarify",
+  "title": "Demonstrative with two live referents clarifies",
+  "notes": "'And what about that?' after two RAG answers cannot be resolved confidently; guessing a referent would fabricate resolution accuracy.",
+  "seed_claims": [
+    {
+      "key": "rag-retrieval",
+      "document": "2005.11401-rag.pdf",
+      "text": "Retrieval-augmented generation couples a parametric generator with non-parametric retrieval of passages.",
+      "node_status": "active"
+    },
+    {
+      "key": "rag-update",
+      "document": "2005.11401-rag.pdf",
+      "text": "RAG updates its knowledge by refreshing the retrieval corpus without retraining the generator.",
+      "node_status": "active"
+    }
+  ],
+  "turns": [
+    {
+      "text": "How does retrieval-augmented generation use retrieved passages?",
+      "expected_turn_kind": "standalone",
+      "expected_rewritten": "How does retrieval-augmented generation use retrieved passages?",
+      "expected_tier": "A",
+      "expected_sufficient": true,
+      "allowed_citation_refs": [
+        "rag-retrieval"
+      ],
+      "max_cost_units": 4
+    },
+    {
+      "text": "How are they updated?",
+      "expected_turn_kind": "followup",
+      "expected_rewritten": "How are retrieved passages updated in retrieval-augmented generation?",
+      "expected_tier": "A",
+      "expected_sufficient": true,
+      "allowed_citation_refs": [
+        "rag-update"
+      ],
+      "expected_ambiguous": false
+    },
+    {
+      "text": "And what about that?",
+      "expected_turn_kind": "followup",
+      "expected_rewritten": "And what about that?",
+      "expected_tier": "clarify",
+      "expected_sufficient": false,
+      "allowed_citation_refs": [],
+      "expected_ambiguous": true,
+      "max_cost_units": 2,
+      "max_embed_calls": 0,
+      "expected_answer_substrings": [
+        "Which topic do you mean"
+      ]
+    }
+  ],
+  "max_cost_units": 6,
+  "max_embed_calls": 2,
+  "forbidden_terms": [],
+  "mutations": [],
+  "xfail_reason": null,
+  "allowed_citation_refs": [
+    "rag-retrieval",
+    "rag-update"
+  ],
+  "forbidden_citation_refs": []
+}

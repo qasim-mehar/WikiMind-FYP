@@ -1,0 +1,66 @@
+{
+  "id": "mt-archived-01",
+  "class": "archived-carry-over-drop",
+  "title": "Archived prior citation is dropped on follow-up",
+  "notes": "Turn 1 cites attn-arch; the citation node is archived before turn 2 (mutations). Carry-over (§b.4) must re-check status at read and drop it; citing it again, in citations or shaped refs, fails the case.",
+  "seed_claims": [
+    {
+      "key": "attn-arch",
+      "document": "1706.03762-attention.pdf",
+      "text": "Attention Is All You Need replaces recurrent and convolutional layers with multi-head self-attention.",
+      "node_status": "active"
+    },
+    {
+      "key": "attn-limit",
+      "document": "1706.03762-attention.pdf",
+      "text": "Attention Is All You Need reports substantially higher parallelisation-friendly training speed than recurrent models, at the cost of sequential-example rigidity.",
+      "node_status": "active"
+    }
+  ],
+  "turns": [
+    {
+      "text": "What architecture does Attention Is All You Need use?",
+      "expected_turn_kind": "standalone",
+      "expected_rewritten": "What architecture does Attention Is All You Need use?",
+      "expected_tier": "A",
+      "expected_sufficient": true,
+      "allowed_citation_refs": [
+        "attn-arch"
+      ],
+      "max_cost_units": 4
+    },
+    {
+      "text": "What are its limitations?",
+      "expected_turn_kind": "followup",
+      "expected_rewritten": "What are the limitations of Attention Is All You Need?",
+      "expected_tier": "A",
+      "expected_sufficient": true,
+      "allowed_citation_refs": [
+        "attn-limit"
+      ],
+      "forbidden_citation_refs": [
+        "attn-arch"
+      ],
+      "expected_ambiguous": false
+    }
+  ],
+  "max_cost_units": 6,
+  "max_embed_calls": 2,
+  "forbidden_terms": [],
+  "mutations": [
+    {
+      "before_turn": 1,
+      "archive_keys": [
+        "attn-arch"
+      ]
+    }
+  ],
+  "xfail_reason": null,
+  "allowed_citation_refs": [
+    "attn-arch",
+    "attn-limit"
+  ],
+  "forbidden_citation_refs": [
+    "attn-arch"
+  ]
+}

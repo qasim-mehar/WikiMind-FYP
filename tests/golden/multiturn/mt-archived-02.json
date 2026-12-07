@@ -1,0 +1,63 @@
+{
+  "id": "mt-archived-02",
+  "class": "archived-carry-over-drop",
+  "title": "Archived claim never resurfaces via retrieval",
+  "notes": "The only pre-training claim is archived before the follow-up that needs it; the honest outcome is tier C with the archived key forbidden, in both the citation list and the answer text.",
+  "seed_claims": [
+    {
+      "key": "bert-finetune",
+      "document": "1810.04805-bert.pdf",
+      "text": "BERT fine-tuning adapts the pre-trained encoder to a downstream task with a single added output layer.",
+      "node_status": "active"
+    },
+    {
+      "key": "bert-pretrain",
+      "document": "1810.04805-bert.pdf",
+      "text": "BERT pre-trains its encoder with masked language modelling and next sentence prediction.",
+      "node_status": "active"
+    }
+  ],
+  "turns": [
+    {
+      "text": "How does BERT handle fine-tuning?",
+      "expected_turn_kind": "standalone",
+      "expected_rewritten": "How does BERT handle fine-tuning?",
+      "expected_tier": "A",
+      "expected_sufficient": true,
+      "allowed_citation_refs": [
+        "bert-finetune"
+      ],
+      "max_cost_units": 4
+    },
+    {
+      "text": "How does its pre-training work?",
+      "expected_turn_kind": "followup",
+      "expected_rewritten": "How does BERT pre-training work?",
+      "expected_tier": "C",
+      "expected_sufficient": false,
+      "allowed_citation_refs": [],
+      "forbidden_citation_refs": [
+        "bert-pretrain"
+      ],
+      "expected_ambiguous": false
+    }
+  ],
+  "max_cost_units": 6,
+  "max_embed_calls": 2,
+  "forbidden_terms": [],
+  "mutations": [
+    {
+      "before_turn": 1,
+      "archive_keys": [
+        "bert-pretrain"
+      ]
+    }
+  ],
+  "xfail_reason": null,
+  "allowed_citation_refs": [
+    "bert-finetune"
+  ],
+  "forbidden_citation_refs": [
+    "bert-pretrain"
+  ]
+}

@@ -1,0 +1,54 @@
+{
+  "id": "mt-anaphora-02",
+  "class": "anaphora",
+  "title": "Pronoun resolves mid-conversation to BERT",
+  "notes": "Second-turn pronoun after a standalone BERT question; rewrite must name BERT.",
+  "seed_claims": [
+    {
+      "key": "bert-pretrain",
+      "document": "1810.04805-bert.pdf",
+      "text": "BERT pre-trains its encoder with masked language modelling and next sentence prediction.",
+      "node_status": "active"
+    },
+    {
+      "key": "bert-finetune",
+      "document": "1810.04805-bert.pdf",
+      "text": "BERT fine-tuning adapts the pre-trained encoder to a downstream task with a single added output layer.",
+      "node_status": "active"
+    }
+  ],
+  "turns": [
+    {
+      "text": "What does BERT use for pre-training?",
+      "expected_turn_kind": "standalone",
+      "expected_rewritten": "What does BERT use for pre-training?",
+      "expected_tier": "A",
+      "expected_sufficient": true,
+      "allowed_citation_refs": [
+        "bert-pretrain"
+      ],
+      "max_cost_units": 4
+    },
+    {
+      "text": "How does it handle fine-tuning?",
+      "expected_turn_kind": "followup",
+      "expected_rewritten": "How does BERT handle fine-tuning?",
+      "expected_tier": "A",
+      "expected_sufficient": true,
+      "allowed_citation_refs": [
+        "bert-finetune"
+      ],
+      "expected_ambiguous": false
+    }
+  ],
+  "max_cost_units": 6,
+  "max_embed_calls": 2,
+  "forbidden_terms": [],
+  "mutations": [],
+  "xfail_reason": null,
+  "allowed_citation_refs": [
+    "bert-pretrain",
+    "bert-finetune"
+  ],
+  "forbidden_citation_refs": []
+}

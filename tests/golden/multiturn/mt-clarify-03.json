@@ -1,0 +1,50 @@
+{
+  "id": "mt-clarify-03",
+  "class": "ambiguous-clarify",
+  "title": "Comparison with a single prior topic clarifies",
+  "notes": "A compare-shaped follow-up needs two referents; history has one topic, so the honest path is clarify, not a fabricated second side.",
+  "seed_claims": [
+    {
+      "key": "attn-arch",
+      "document": "1706.03762-attention.pdf",
+      "text": "Attention Is All You Need replaces recurrent and convolutional layers with multi-head self-attention.",
+      "node_status": "active"
+    }
+  ],
+  "turns": [
+    {
+      "text": "What architecture does Attention Is All You Need use?",
+      "expected_turn_kind": "standalone",
+      "expected_rewritten": "What architecture does Attention Is All You Need use?",
+      "expected_tier": "A",
+      "expected_sufficient": true,
+      "allowed_citation_refs": [
+        "attn-arch"
+      ],
+      "max_cost_units": 4
+    },
+    {
+      "text": "How does it compare?",
+      "expected_turn_kind": "followup",
+      "expected_rewritten": "How does it compare?",
+      "expected_tier": "clarify",
+      "expected_sufficient": false,
+      "allowed_citation_refs": [],
+      "expected_ambiguous": true,
+      "max_cost_units": 2,
+      "max_embed_calls": 0,
+      "expected_answer_substrings": [
+        "Which topic do you mean"
+      ]
+    }
+  ],
+  "max_cost_units": 6,
+  "max_embed_calls": 2,
+  "forbidden_terms": [],
+  "mutations": [],
+  "xfail_reason": null,
+  "allowed_citation_refs": [
+    "attn-arch"
+  ],
+  "forbidden_citation_refs": []
+}

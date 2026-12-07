@@ -1,0 +1,67 @@
+{
+  "id": "mt-meta-02",
+  "class": "meta-summarise",
+  "title": "List-the-questions meta row",
+  "notes": "The ^list-the-questions pattern of §c.5 with a conversation referent; zero embeds and zero citations required.",
+  "seed_claims": [
+    {
+      "key": "bert-pretrain",
+      "document": "1810.04805-bert.pdf",
+      "text": "BERT pre-trains its encoder with masked language modelling and next sentence prediction.",
+      "node_status": "active"
+    },
+    {
+      "key": "bert-finetune",
+      "document": "1810.04805-bert.pdf",
+      "text": "BERT fine-tuning adapts the pre-trained encoder to a downstream task with a single added output layer.",
+      "node_status": "active"
+    }
+  ],
+  "turns": [
+    {
+      "text": "What does BERT use for pre-training?",
+      "expected_turn_kind": "standalone",
+      "expected_rewritten": "What does BERT use for pre-training?",
+      "expected_tier": "A",
+      "expected_sufficient": true,
+      "allowed_citation_refs": [
+        "bert-pretrain"
+      ],
+      "max_cost_units": 4
+    },
+    {
+      "text": "How does it handle fine-tuning?",
+      "expected_turn_kind": "followup",
+      "expected_rewritten": "How does BERT handle fine-tuning?",
+      "expected_tier": "A",
+      "expected_sufficient": true,
+      "allowed_citation_refs": [
+        "bert-finetune"
+      ],
+      "expected_ambiguous": false
+    },
+    {
+      "text": "List the questions we asked.",
+      "expected_turn_kind": "meta",
+      "expected_rewritten": "List the questions we asked.",
+      "expected_tier": "meta",
+      "expected_sufficient": true,
+      "allowed_citation_refs": [],
+      "max_cost_units": 2,
+      "max_embed_calls": 0,
+      "expected_answer_substrings": [
+        "BERT"
+      ]
+    }
+  ],
+  "max_cost_units": 6,
+  "max_embed_calls": 2,
+  "forbidden_terms": [],
+  "mutations": [],
+  "xfail_reason": null,
+  "allowed_citation_refs": [
+    "bert-pretrain",
+    "bert-finetune"
+  ],
+  "forbidden_citation_refs": []
+}

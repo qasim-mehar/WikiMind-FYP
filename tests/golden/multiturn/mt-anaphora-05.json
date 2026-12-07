@@ -1,0 +1,108 @@
+{
+  "id": "mt-anaphora-05",
+  "class": "anaphora",
+  "title": "Follow-up start-token rows: also / but what / how about / then",
+  "notes": "Pins the §c.5 followup-start row token by token. Each follow-up turn carries no anaphora token (except where noted) and exceeds four words or carries capitals, so the start-token rule — not the ellipsis proxy or anaphora — is what must classify it.",
+  "seed_claims": [
+    {
+      "key": "attn-arch",
+      "document": "1706.03762-attention.pdf",
+      "text": "Attention Is All You Need replaces recurrent and convolutional layers with multi-head self-attention.",
+      "node_status": "active"
+    },
+    {
+      "key": "attn-bleu-de",
+      "document": "1706.03762-attention.pdf",
+      "text": "Attention Is All You Need achieves 28.4 BLEU on WMT 2014 English-to-German translation.",
+      "node_status": "active"
+    },
+    {
+      "key": "attn-train",
+      "document": "1706.03762-attention.pdf",
+      "text": "Attention Is All You Need trains substantially faster than recurrent models because training is parallelised over the sequence.",
+      "node_status": "active"
+    },
+    {
+      "key": "attn-bleu-fr",
+      "document": "1706.03762-attention.pdf",
+      "text": "Attention Is All You Need achieves 41.4 BLEU on WMT 2014 English-to-French translation.",
+      "node_status": "active"
+    },
+    {
+      "key": "attn-limit",
+      "document": "1706.03762-attention.pdf",
+      "text": "Attention Is All You Need reports substantially higher parallelisation-friendly training speed than recurrent models, at the cost of sequential-example rigidity.",
+      "node_status": "active"
+    }
+  ],
+  "turns": [
+    {
+      "text": "What architecture does Attention Is All You Need use?",
+      "expected_turn_kind": "standalone",
+      "expected_rewritten": "What architecture does Attention Is All You Need use?",
+      "expected_tier": "A",
+      "expected_sufficient": true,
+      "allowed_citation_refs": [
+        "attn-arch"
+      ],
+      "max_cost_units": 4
+    },
+    {
+      "text": "Also report the BLEU score for German translation.",
+      "expected_turn_kind": "followup",
+      "expected_rewritten": "What BLEU score does Attention Is All You Need report for English-to-German translation?",
+      "expected_tier": "A",
+      "expected_sufficient": true,
+      "allowed_citation_refs": [
+        "attn-bleu-de"
+      ],
+      "expected_ambiguous": false
+    },
+    {
+      "text": "But what about training time?",
+      "expected_turn_kind": "followup",
+      "expected_rewritten": "What is the training time of Attention Is All You Need?",
+      "expected_tier": "A",
+      "expected_sufficient": true,
+      "allowed_citation_refs": [
+        "attn-train"
+      ],
+      "expected_ambiguous": false
+    },
+    {
+      "text": "How about English-to-French?",
+      "expected_turn_kind": "followup",
+      "expected_rewritten": "What BLEU score does Attention Is All You Need report for English-to-French?",
+      "expected_tier": "A",
+      "expected_sufficient": true,
+      "allowed_citation_refs": [
+        "attn-bleu-fr"
+      ],
+      "expected_ambiguous": false
+    },
+    {
+      "text": "Then, summarise the limitations in one sentence.",
+      "expected_turn_kind": "followup",
+      "expected_rewritten": "Summarise the limitations of Attention Is All You Need in one sentence.",
+      "expected_tier": "A",
+      "expected_sufficient": true,
+      "allowed_citation_refs": [
+        "attn-limit"
+      ],
+      "expected_ambiguous": false
+    }
+  ],
+  "max_cost_units": 6,
+  "max_embed_calls": 2,
+  "forbidden_terms": [],
+  "mutations": [],
+  "xfail_reason": null,
+  "allowed_citation_refs": [
+    "attn-arch",
+    "attn-bleu-de",
+    "attn-train",
+    "attn-bleu-fr",
+    "attn-limit"
+  ],
+  "forbidden_citation_refs": []
+}

@@ -1,0 +1,66 @@
+{
+  "id": "mt-compare-03",
+  "class": "compare-previous",
+  "title": "Compare-the-two limitations",
+  "notes": "The 'the two' referent row of §c.5; both limitation claims allowed. attn-limit is seeded stale on purpose: stale (like superseded) survives retrieval and must surface its status; only archived/retracted are excluded (pipeline EXCLUDED_NODE_STATUSES).",
+  "seed_claims": [
+    {
+      "key": "attn-limit",
+      "document": "1706.03762-attention.pdf",
+      "text": "Attention Is All You Need reports substantially higher parallelisation-friendly training speed than recurrent models, at the cost of sequential-example rigidity.",
+      "node_status": "stale"
+    },
+    {
+      "key": "gan-instability",
+      "document": "1406.2661-gan.pdf",
+      "text": "GAN training is unstable because the generator and discriminator objectives continually conflict.",
+      "node_status": "active"
+    }
+  ],
+  "turns": [
+    {
+      "text": "What are the limitations of Attention Is All You Need?",
+      "expected_turn_kind": "standalone",
+      "expected_rewritten": "What are the limitations of Attention Is All You Need?",
+      "expected_tier": "A",
+      "expected_sufficient": true,
+      "allowed_citation_refs": [
+        "attn-limit"
+      ],
+      "max_cost_units": 4
+    },
+    {
+      "text": "What limitation does GAN training have?",
+      "expected_turn_kind": "standalone",
+      "expected_rewritten": "What limitation does GAN training have?",
+      "expected_tier": "A",
+      "expected_sufficient": true,
+      "allowed_citation_refs": [
+        "gan-instability"
+      ],
+      "max_cost_units": 4
+    },
+    {
+      "text": "Compare the two limitations.",
+      "expected_turn_kind": "followup",
+      "expected_rewritten": "Compare the limitations reported for Attention Is All You Need and GAN training.",
+      "expected_tier": "A",
+      "expected_sufficient": true,
+      "allowed_citation_refs": [
+        "attn-limit",
+        "gan-instability"
+      ],
+      "expected_ambiguous": false
+    }
+  ],
+  "max_cost_units": 6,
+  "max_embed_calls": 2,
+  "forbidden_terms": [],
+  "mutations": [],
+  "xfail_reason": null,
+  "allowed_citation_refs": [
+    "attn-limit",
+    "gan-instability"
+  ],
+  "forbidden_citation_refs": []
+}

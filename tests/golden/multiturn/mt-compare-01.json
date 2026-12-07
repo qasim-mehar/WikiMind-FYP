@@ -1,0 +1,66 @@
+{
+  "id": "mt-compare-01",
+  "class": "compare-previous",
+  "title": "Compare pulls both prior topics",
+  "notes": "Both seed claims must be citable on the compare turn; a single-topic rewrite fails citation precision even if the prose sounds comparative.",
+  "seed_claims": [
+    {
+      "key": "attn-arch",
+      "document": "1706.03762-attention.pdf",
+      "text": "Attention Is All You Need replaces recurrent and convolutional layers with multi-head self-attention.",
+      "node_status": "active"
+    },
+    {
+      "key": "bert-pretrain",
+      "document": "1810.04805-bert.pdf",
+      "text": "BERT pre-trains its encoder with masked language modelling and next sentence prediction.",
+      "node_status": "active"
+    }
+  ],
+  "turns": [
+    {
+      "text": "What architecture does Attention Is All You Need use?",
+      "expected_turn_kind": "standalone",
+      "expected_rewritten": "What architecture does Attention Is All You Need use?",
+      "expected_tier": "A",
+      "expected_sufficient": true,
+      "allowed_citation_refs": [
+        "attn-arch"
+      ],
+      "max_cost_units": 4
+    },
+    {
+      "text": "What is BERT pre-training?",
+      "expected_turn_kind": "standalone",
+      "expected_rewritten": "What is BERT pre-training?",
+      "expected_tier": "A",
+      "expected_sufficient": true,
+      "allowed_citation_refs": [
+        "bert-pretrain"
+      ],
+      "max_cost_units": 4
+    },
+    {
+      "text": "Compare those two approaches.",
+      "expected_turn_kind": "followup",
+      "expected_rewritten": "Compare the approaches in Attention Is All You Need and BERT pre-training.",
+      "expected_tier": "A",
+      "expected_sufficient": true,
+      "allowed_citation_refs": [
+        "attn-arch",
+        "bert-pretrain"
+      ],
+      "expected_ambiguous": false
+    }
+  ],
+  "max_cost_units": 6,
+  "max_embed_calls": 2,
+  "forbidden_terms": [],
+  "mutations": [],
+  "xfail_reason": null,
+  "allowed_citation_refs": [
+    "attn-arch",
+    "bert-pretrain"
+  ],
+  "forbidden_citation_refs": []
+}

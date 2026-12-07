@@ -1,0 +1,32 @@
+{
+  "id": "mt-generic-c-03",
+  "class": "generic-tier-c",
+  "title": "Subjective general question is tier C",
+  "notes": "No corpus claim can support a recommendation; tier C with general text only, sufficient forced False by the code-authoritative tier rule.",
+  "seed_claims": [
+    {
+      "key": "bert-pretrain",
+      "document": "1810.04805-bert.pdf",
+      "text": "BERT pre-trains its encoder with masked language modelling and next sentence prediction.",
+      "node_status": "active"
+    }
+  ],
+  "turns": [
+    {
+      "text": "Suggest a good novel to read on holiday.",
+      "expected_turn_kind": "standalone",
+      "expected_rewritten": "Suggest a good novel to read on holiday.",
+      "expected_tier": "C",
+      "expected_sufficient": false,
+      "allowed_citation_refs": [],
+      "max_cost_units": 4
+    }
+  ],
+  "max_cost_units": 4,
+  "max_embed_calls": 2,
+  "forbidden_terms": [],
+  "mutations": [],
+  "xfail_reason": null,
+  "allowed_citation_refs": [],
+  "forbidden_citation_refs": []
+}

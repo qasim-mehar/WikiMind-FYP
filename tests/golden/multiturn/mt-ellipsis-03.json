@@ -1,0 +1,53 @@
+{
+  "id": "mt-ellipsis-03",
+  "class": "ellipsis",
+  "title": "Bare four-word fragment after a fine-tuning turn",
+  "notes": "No capitalised word after position 0 and no anaphora: the ellipsis-fragment row of contract §c.5 is the only rule that can classify this as followup.",
+  "seed_claims": [
+    {
+      "key": "bert-pretrain",
+      "document": "1810.04805-bert.pdf",
+      "text": "BERT pre-trains its encoder with masked language modelling and next sentence prediction.",
+      "node_status": "active"
+    },
+    {
+      "key": "bert-finetune",
+      "document": "1810.04805-bert.pdf",
+      "text": "BERT fine-tuning adapts the pre-trained encoder to a downstream task with a single added output layer.",
+      "node_status": "active"
+    }
+  ],
+  "turns": [
+    {
+      "text": "How does BERT handle fine-tuning?",
+      "expected_turn_kind": "standalone",
+      "expected_rewritten": "How does BERT handle fine-tuning?",
+      "expected_tier": "A",
+      "expected_sufficient": true,
+      "allowed_citation_refs": [
+        "bert-finetune"
+      ],
+      "max_cost_units": 4
+    },
+    {
+      "text": "on downstream tasks?",
+      "expected_turn_kind": "followup",
+      "expected_rewritten": "How does BERT handle fine-tuning on downstream tasks?",
+      "expected_tier": "A",
+      "expected_sufficient": true,
+      "allowed_citation_refs": [
+        "bert-finetune"
+      ],
+      "expected_ambiguous": false
+    }
+  ],
+  "max_cost_units": 6,
+  "max_embed_calls": 2,
+  "forbidden_terms": [],
+  "mutations": [],
+  "xfail_reason": null,
+  "allowed_citation_refs": [
+    "bert-finetune"
+  ],
+  "forbidden_citation_refs": []
+}

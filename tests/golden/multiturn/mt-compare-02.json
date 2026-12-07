@@ -1,0 +1,66 @@
+{
+  "id": "mt-compare-02",
+  "class": "compare-previous",
+  "title": "Compare-both phrasing from the contract row",
+  "notes": "Pins the §c.5 compare rule (compar* + both). A bare 'How do both methods differ?' (5 words, no compar* stem) would classify standalone under the frozen proxy and is deliberately not used; see the fixture README known-limitation note.",
+  "seed_claims": [
+    {
+      "key": "gan-minimax",
+      "document": "1406.2661-gan.pdf",
+      "text": "Generative adversarial networks train a generator against a discriminator in a minimax game.",
+      "node_status": "active"
+    },
+    {
+      "key": "rag-retrieval",
+      "document": "2005.11401-rag.pdf",
+      "text": "Retrieval-augmented generation couples a parametric generator with non-parametric retrieval of passages.",
+      "node_status": "active"
+    }
+  ],
+  "turns": [
+    {
+      "text": "How do generative adversarial networks train?",
+      "expected_turn_kind": "standalone",
+      "expected_rewritten": "How do generative adversarial networks train?",
+      "expected_tier": "A",
+      "expected_sufficient": true,
+      "allowed_citation_refs": [
+        "gan-minimax"
+      ],
+      "max_cost_units": 4
+    },
+    {
+      "text": "What is retrieval-augmented generation in machine learning?",
+      "expected_turn_kind": "standalone",
+      "expected_rewritten": "What is retrieval-augmented generation in machine learning?",
+      "expected_tier": "A",
+      "expected_sufficient": true,
+      "allowed_citation_refs": [
+        "rag-retrieval"
+      ],
+      "max_cost_units": 4
+    },
+    {
+      "text": "Compare both methods.",
+      "expected_turn_kind": "followup",
+      "expected_rewritten": "Compare both methods: generative adversarial networks and retrieval-augmented generation.",
+      "expected_tier": "A",
+      "expected_sufficient": true,
+      "allowed_citation_refs": [
+        "gan-minimax",
+        "rag-retrieval"
+      ],
+      "expected_ambiguous": false
+    }
+  ],
+  "max_cost_units": 6,
+  "max_embed_calls": 2,
+  "forbidden_terms": [],
+  "mutations": [],
+  "xfail_reason": null,
+  "allowed_citation_refs": [
+    "gan-minimax",
+    "rag-retrieval"
+  ],
+  "forbidden_citation_refs": []
+}

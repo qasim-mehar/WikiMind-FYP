@@ -1,0 +1,49 @@
+{
+  "id": "mt-meta-03",
+  "class": "meta-summarise",
+  "title": "Repeat-what-we-discussed meta row",
+  "notes": "repeat + 'what we discussed' referent; meta tier, no retrieval billed.",
+  "seed_claims": [
+    {
+      "key": "rag-retrieval",
+      "document": "2005.11401-rag.pdf",
+      "text": "Retrieval-augmented generation couples a parametric generator with non-parametric retrieval of passages.",
+      "node_status": "active"
+    }
+  ],
+  "turns": [
+    {
+      "text": "How does retrieval-augmented generation use retrieved passages?",
+      "expected_turn_kind": "standalone",
+      "expected_rewritten": "How does retrieval-augmented generation use retrieved passages?",
+      "expected_tier": "A",
+      "expected_sufficient": true,
+      "allowed_citation_refs": [
+        "rag-retrieval"
+      ],
+      "max_cost_units": 4
+    },
+    {
+      "text": "Repeat what we discussed above.",
+      "expected_turn_kind": "meta",
+      "expected_rewritten": "Repeat what we discussed above.",
+      "expected_tier": "meta",
+      "expected_sufficient": true,
+      "allowed_citation_refs": [],
+      "max_cost_units": 2,
+      "max_embed_calls": 0,
+      "expected_answer_substrings": [
+        "retrieval-augmented"
+      ]
+    }
+  ],
+  "max_cost_units": 6,
+  "max_embed_calls": 2,
+  "forbidden_terms": [],
+  "mutations": [],
+  "xfail_reason": null,
+  "allowed_citation_refs": [
+    "rag-retrieval"
+  ],
+  "forbidden_citation_refs": []
+}

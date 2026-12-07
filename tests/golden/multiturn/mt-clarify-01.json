@@ -1,0 +1,68 @@
+{
+  "id": "mt-clarify-01",
+  "class": "ambiguous-clarify",
+  "title": "Two-topic history makes 'its' ambiguous",
+  "notes": "History names two papers, so the rewrite must refuse to guess: tier clarify, clarifying question persisted, ZERO retrieval embeds billed on the clarify turn (§f walks the rewrite cost only).",
+  "seed_claims": [
+    {
+      "key": "attn-arch",
+      "document": "1706.03762-attention.pdf",
+      "text": "Attention Is All You Need replaces recurrent and convolutional layers with multi-head self-attention.",
+      "node_status": "active"
+    },
+    {
+      "key": "bert-pretrain",
+      "document": "1810.04805-bert.pdf",
+      "text": "BERT pre-trains its encoder with masked language modelling and next sentence prediction.",
+      "node_status": "active"
+    }
+  ],
+  "turns": [
+    {
+      "text": "What architecture does Attention Is All You Need use?",
+      "expected_turn_kind": "standalone",
+      "expected_rewritten": "What architecture does Attention Is All You Need use?",
+      "expected_tier": "A",
+      "expected_sufficient": true,
+      "allowed_citation_refs": [
+        "attn-arch"
+      ],
+      "max_cost_units": 4
+    },
+    {
+      "text": "What is BERT pre-training?",
+      "expected_turn_kind": "standalone",
+      "expected_rewritten": "What is BERT pre-training?",
+      "expected_tier": "A",
+      "expected_sufficient": true,
+      "allowed_citation_refs": [
+        "bert-pretrain"
+      ],
+      "max_cost_units": 4
+    },
+    {
+      "text": "What about its limitations?",
+      "expected_turn_kind": "followup",
+      "expected_rewritten": "What about its limitations?",
+      "expected_tier": "clarify",
+      "expected_sufficient": false,
+      "allowed_citation_refs": [],
+      "expected_ambiguous": true,
+      "max_cost_units": 2,
+      "max_embed_calls": 0,
+      "expected_answer_substrings": [
+        "Which topic do you mean"
+      ]
+    }
+  ],
+  "max_cost_units": 6,
+  "max_embed_calls": 2,
+  "forbidden_terms": [],
+  "mutations": [],
+  "xfail_reason": null,
+  "allowed_citation_refs": [
+    "attn-arch",
+    "bert-pretrain"
+  ],
+  "forbidden_citation_refs": []
+}
