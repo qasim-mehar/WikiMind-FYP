@@ -71,6 +71,15 @@ const STOPWORDS = new Set([
   "sources",
   "paper",
   "papers",
+  // Anaphoric pronouns carry no corpus term of their own; follow-up
+  // resolution comes from history expansion in `ask`, not from scoring
+  // the pronoun itself.
+  "its",
+  "they",
+  "them",
+  "their",
+  "these",
+  "those",
 ]);
 
 function cloneCorpus(): Corpus {
@@ -97,9 +106,167 @@ function terms(question: string): string[] {
   return [...new Set(words.filter((word) => !STOPWORDS.has(word)))];
 }
 
-export function ask(question: string): AskAnswer {
+const ANAPHORA = new Set([
+  "it",
+  "its",
+  "that",
+  "those",
+  "these",
+  "this",
+  "they",
+  "them",
+  "their",
+  "he",
+  "she",
+  "his",
+  "her",
+  "him",
+]);
+
+const META_WITH_REFERENT = new RegExp(
+  [
+    String.raw`\b(summari[sz]e|summary|recap|repeat)\b[^.]*\b(above|earlier|so far|this conversation|what we (said|covered|discussed)|what did i ask)\b`,
+    String.raw`^what (have|did) (we|i) (covered|discussed|asked)\b`,
+    String.raw`^list (the )?(questions|topics)\b`,
+  ].join("|"),
+  "i",
+);
+
+/**
+ * Deterministic demo follow-up detection (no LLM): anaphoric tokens,
+ * "and/what about/…" openings, or a short ellipsis fragment with no
+ * capitalised entity after position 0 and no quoted title (the frozen
+ * §c.5 proxy — a short topic switch like "Tell me about BLEU" stays
+ * standalone). Meta questions are not retrieval follow-ups.
+ */
+export function looksLikeFollowUp(question: string): boolean {
+  const original = question.trim();
+  const trimmed = original.toLowerCase();
+  if (!trimmed) return false;
+  if (META_WITH_REFERENT.test(trimmed)) return false;
+  const words = trimmed.match(/[a-z0-9]+/g) ?? [];
+  if (words.some((word) => ANAPHORA.has(word))) return true;
+  if (/^(and|also|then)\b/.test(trimmed)) return true;
+  if (/^(but\s+)?(what about|how about)\b/.test(trimmed)) return true;
+  if (words.length > 4) return false;
+  if (/["“][^"”]+["”]/.test(original)) return false;
+  const tokens = original.split(/\s+/);
+  return !tokens.slice(1).some((token) => /^[A-Z]/.test(token));
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/**
+ * Collect searchable text from one history entry. Accepts the shapes the
+ * UI can legitimately send: contract messages (role/content/citations),
+ * legacy threads (question/answer/citations), or plain strings. History
+ * text is only ever used to expand search terms — citations returned to
+ * the caller always come from scoring corpus claims, never from history.
+ */
+function collectHistorySnippets(entry: unknown, claims: Claim[], out: string[]): void {
+  if (typeof entry === "string") {
+    out.push(entry.slice(0, 2000));
+    return;
+  }
+  if (Array.isArray(entry)) {
+    for (const item of entry) collectHistorySnippets(item, claims, out);
+    return;
+  }
+  if (!isRecord(entry)) return;
+
+  for (const key of ["content", "question", "answer", "text"]) {
+    const value = entry[key];
+    if (typeof value === "string" && value.length > 0) out.push(value.slice(0, 2000));
+  }
+  for (const key of ["user", "assistant"]) {
+    const nested = entry[key];
+    if (isRecord(nested) && typeof nested.content === "string") {
+      out.push(nested.content.slice(0, 2000));
+    }
+  }
+
+  const citations = entry.citations;
+  if (Array.isArray(citations)) {
+    for (const citation of citations) {
+      if (!isRecord(citation)) continue;
+      const claimId =
+        typeof citation.claimId === "string"
+          ? citation.claimId
+          : typeof citation.id === "string"
+            ? citation.id
+            : null;
+      const claim = claimId ? claims.find((entryClaim) => entryClaim.id === claimId) : undefined;
+      if (claim) {
+        out.push(claim.text, claim.quote, claim.documentTitle);
+      } else {
+        if (typeof citation.text === "string") out.push(citation.text.slice(0, 2000));
+        if (typeof citation.documentTitle === "string") out.push(citation.documentTitle);
+      }
+      if (typeof citation.documentSlug === "string") {
+        out.push(citation.documentSlug.replace(/-/g, " "));
+      }
+    }
+  }
+}
+
+/**
+ * Terms and document titles to expand a follow-up question with, taken
+ * newest-history-first from prior turns' text and citations.
+ */
+export function expandAskHistory(
+  history: unknown,
+  claims: Claim[],
+): { terms: string[]; titles: string[] } {
+  const entries = Array.isArray(history)
+    ? history.slice(-50)
+    : isRecord(history)
+      ? [history]
+      : [];
+  const snippets: string[] = [];
+  for (const entry of [...entries].reverse()) {
+    collectHistorySnippets(entry, claims, snippets);
+  }
+
+  const expandedTerms: string[] = [];
+  const seen = new Set<string>();
+  for (const snippet of snippets) {
+    for (const term of terms(snippet)) {
+      if (!seen.has(term)) {
+        seen.add(term);
+        expandedTerms.push(term);
+      }
+    }
+    if (expandedTerms.length >= 40) break;
+  }
+
+  const joined = snippets.join("\n").toLowerCase();
+  const titles: string[] = [];
+  for (const claim of claims) {
+    if (
+      joined.includes(claim.documentTitle.toLowerCase()) &&
+      !titles.includes(claim.documentTitle)
+    ) {
+      titles.push(claim.documentTitle);
+    }
+  }
+
+  return { terms: expandedTerms.slice(0, 40), titles };
+}
+
+export function ask(question: string, history?: unknown): AskAnswer {
   const corpus = getCorpus();
   const query = terms(question);
+
+  const hasHistory = Array.isArray(history) ? history.length > 0 : isRecord(history);
+  const followup = hasHistory && looksLikeFollowUp(question);
+  const expansion = followup
+    ? expandAskHistory(history, corpus.claims)
+    : { terms: [] as string[], titles: [] as string[] };
+  const historyTerms = expansion.terms.filter((term) => !query.includes(term));
+  const historyExpanded = followup && historyTerms.length > 0;
+  const allTerms = [...query, ...historyTerms];
 
   const scored = corpus.claims
     .map((claim) => {
@@ -109,7 +276,12 @@ export function ask(question: string): AskAnswer {
       for (const term of query) {
         if (haystack.includes(term)) score += 2;
       }
-      if (query.some((term) => claim.documentTitle.toLowerCase().includes(term))) {
+      for (const term of historyTerms) {
+        if (haystack.includes(term)) score += 1;
+      }
+      if (
+        allTerms.some((term) => claim.documentTitle.toLowerCase().includes(term))
+      ) {
         score += 1;
       }
       return { claim, score };
@@ -135,15 +307,31 @@ export function ask(question: string): AskAnswer {
       .join(" ")}`;
   }
 
+  const standaloneQuestion =
+    followup && expansion.titles.length > 0
+      ? `${question} — about ${expansion.titles.join(", ")}`
+      : question;
+
   return {
     question,
     answer,
     sufficient,
     citations,
+    // Demo honesty: no engine tier is emitted for demo answers.
+    tier: null,
+    tierLabel: null,
+    turnKind: hasHistory && META_WITH_REFERENT.test(question.trim())
+      ? "meta"
+      : historyExpanded
+        ? "followup"
+        : "standalone",
+    standaloneQuestion,
     diagnostics: {
       retrieved: citations.length,
       corpusClaims: corpus.claims.length,
       mode: "demo",
+      historyExpanded,
+      historyTerms: historyTerms.length,
     },
   };
 }

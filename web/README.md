@@ -25,15 +25,21 @@ Open http://localhost:3000.
 | `/explore` | Browse wiki pages, their source documents and edges. |
 | `/library` | The compiled corpus: documents, claims, nodes, edges. |
 | `/files` | Add a source and watch the compile stages. |
-| `/history` | Questions asked in this workspace, grouped by day. |
+| `/history` | Conversations in this workspace, grouped by day. |
 
-History lives in `localStorage`; the sidebar seeds a few sample threads on first run.
+Conversations live in `localStorage` (storage v2; v1 single-pair threads are migrated
+additively on first load, the old key is left untouched). The sidebar seeds a few sample
+conversations on first run. Asking a follow-up appends to the active conversation; starting a
+new question starts a fresh conversation with no carried-over context.
 
 ## Demo engine vs the real engine
 
 The API routes under `src/app/api/` currently use a deterministic demo adapter:
 
-- `api/ask` scores the sample claims for keyword overlap and composes a cited answer.
+- `api/ask` scores the sample claims for keyword overlap and composes a cited answer. For
+  follow-ups ("What are its limitations?") it expands the search terms from the active
+  conversation's earlier turns and citations before scoring; every turn is labelled demo
+  (`diagnostics.mode: "demo"`, no engine tier) until the real API lands.
 - `api/ingest` extracts sentences from uploaded `.txt`/`.md` files over a staged timeline.
 - the corpus starts from `src/lib/corpus-data.ts`, built from the sample documents in
   `data/webapp/uploads/`.
