@@ -78,3 +78,55 @@ multi-user product later.
 
 Lessons folded in: nashsu/llm_wiki (GPL-3.0 — ideas only, no code),
 the LLM Wiki v2 essay and its critique thread, nvk/llm-wiki (MIT).
+
+## D15 — Conversational research memory is a memory-graph layer over the compiled wiki
+
+Status: Adopted. Authorized by: Qasim, 2026-12-07.
+
+Amends:
+- D14 — supplements Stage 1 scope only: the Python library/CLI/Postgres
+  engine gains a conversational layer (conversations, multi-turn QA) on
+  the surfaces that already exist (CLI + local-only webapp/web prototype).
+  D14's "no web UI, no auth, no graph view" product scope is unchanged;
+  CRM-1 does not reopen it. The full V0 evaluation under V0_PROTOCOL.md
+  remains the measurement gate (D14 stands).
+- D2/D3 — positioning only: conversation turns are memory-graph state
+  (PROJECT.md §7), never Level-1/Level-2 knowledge content. Durable chat
+  answers enter the graph only as proposals (G2 synthesis) through the
+  existing claim-ledger paths; equivalence still compares ledgers (D3).
+- D6 — narrowed for exactly two named columns: `messages.citations`
+  (a per-turn verified-citation snapshot) and `conversations.brief`
+  (derived living-brief state) are JSONB answer/derived state, not graph
+  provenance. D6's join-table rule for all graph provenance
+  (node_sources/edge_sources) is unchanged.
+- D11 — the follow-up rewrite and on-due summarisation are metered
+  calls (`qa.rewrite`, `qa.summarise`) counted inside the existing
+  per-query envelope ($0.02 gate / $0.01 target per turn, shadow-priced
+  per Ruling 11). No new envelope is created.
+
+Decision:
+1. Conversations persist append-only per project (migration 005 adds
+   `conversations`, `messages`, `chat_proposals`; see the schema note
+   below). Messages are never edited or deleted; summary compaction
+   advances a watermark and supersedes raw context without deleting
+   history.
+2. Multi-turn QA is a new layer over the unchanged one-shot path:
+   deterministic classify → (metered) rewrite → retrieve on the
+   standalone question → qa-v1 compose → machine-verified citations.
+   Answer tiers A/B/C/meta/clarify are computed by code, never trusted
+   from model output; tier C and clarify turns carry zero citations.
+   Ruling 25(1) is scoped accordingly: grounded tiers carry
+   machine-verified citations; C/meta/clarify are honest zero-citation
+   tiers scored on tier honesty. New CLI commands carry Ruling 23
+   CLI-level integration tests. qa-v0 and `answer_question` remain
+   byte/behaviour-identical.
+3. Crystallisation is gated and human-confirmed: G1 summary→memory node,
+   G2 answer→synthesis proposal (verified-cited turns only,
+   deterministic render — no new assertions, hence no judge), G3 OKF
+   brief export. No auto-promotion; proposals never hold the writer
+   lock (D9); OKF export records signals, never confidence scores, and
+   v1 never emits `verified` (no source field exists; verified remains
+   human/process-only).
+4. Interface law for lanes P1–P7 is `docs/design/crm1-contract.md` v1.
+   A lane that finds it wrong STOPs and amends through P0; no local
+   interface forks.

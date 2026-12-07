@@ -337,3 +337,23 @@ the same lock.
 It also reports the installed pgvector version. Exit codes: `0` clean, `1`
 warnings only, `2` one or more errors. A missing connection or an unmigrated
 database is an error (2).
+
+Amendment (CRM-1, authorised by D15): migration 005_conversations.sql
+adds three tables exactly as specified in
+docs/design/crm1-contract.md §a:
+- `conversations` (id, project_id FK, title, status active|archived,
+  summary, summary_through_seq >= 0, brief JSONB, timestamps;
+  UNIQUE(id, project_id)),
+- `messages` (append-only; seq >= 1, UNIQUE(conversation_id, seq),
+  role/turn_kind/tier CHECK domains with NULL tier/turn_kind for user
+  rows, verified-citation snapshot JSONB),
+- `chat_proposals` (kind summary|synthesis, status
+  pending|applied|rejected|superseded, payload JSONB, apply-decision
+  columns; pending rows never hold the writer lock, D9).
+These are memory-graph tables (PROJECT.md §7), not knowledge-graph
+provenance tables. D6 is narrowed only for the two named JSONB columns
+above (D15); all graph provenance remains in FK join tables. No existing
+table, column, or CHECK domain changes; synthesis pages use the
+pre-existing node_type value 'synthetic'. `wikimind db check` covers all
+three tables from migration 005 (expected-table, enum — NULL-aware for
+messages.turn_kind/tier only — and cross-project orphan checks).

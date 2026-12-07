@@ -356,3 +356,29 @@ judge-only from the frozen checkpoints; no claims were redrafted. Actual
 spend $0.00; cumulative shadow $0.41730530 at production list prices.
 
 Authorized by Qasim, 2026-12-01.
+
+Ruling 32 (2026-12-07) — CRM-1 prompt additions; qa-v0 untouched.
+Extends the Ruling 20 digest-asset list; follows the prompt-governance
+rule in src/wikimind/qa/prompts.py's module docstring (any change —
+including whitespace — requires a new governance instruction and a
+digest update); amends no prior ruling's text.
+
+1. Three new pinned prompts land: qa-v1 (conversational compose,
+   call_site qa.chat), qa-rewrite-v1 (follow-up rewrite, qa.rewrite),
+   and qa-summarise-v1 (G1 summary generation, qa.summarise) — verbatim
+   from docs/design/crm1-contract.md §c.1/§c.3/§f.4. No trailing
+   newline; SHA-256 digests pinned in the owning lanes' tests (new
+   tests, distinct from the qa-v0 digest test, which is untouched).
+2. qa-v0 (QA_ANSWER_PROMPT, build_user_message) is byte-identical after
+   CRM-1; its golden digest test must pass unmodified. Any future
+   change to any pinned prompt requires a new ruling naming its
+   predecessor.
+3. No model pin changes: compose/rewrite/summarise use the pinned
+   drafter (Ruling 12); embedder unchanged. Every new call is metered,
+   shadow-priced at list (Ruling 11); CRM-1 v1 uses no judge, so
+   Rulings 10/13 are unaffected and the tests/test_llm_cost.py guard
+   is untouched.
+4. Citations displayed from any CRM-1 turn are machine-verified against
+   the refs supplied to the model before display (Rulings 21/22/24
+   extended to chat turns; full-UUID claim_id in structured output).
+Authorized by Qasim, 2026-12-07.
