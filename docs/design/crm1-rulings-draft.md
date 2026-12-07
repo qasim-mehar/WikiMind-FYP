@@ -17,7 +17,7 @@ pending this adoption).
 ```markdown
 ## D15 — Conversational research memory is a memory-graph layer over the compiled wiki
 
-Status: Adopted. Authorized by: Qasim, <ADOPTION DATE>.
+Status: Adopted. Authorized by: Qasim, 2026-12-07.
 
 Amends:
 - D14 — supplements Stage 1 scope only: the Python library/CLI/Postgres
@@ -71,7 +71,7 @@ Decision:
 ## Draft prompt-change ruling — for `V0-NOTES.md` (append-only; human applies)
 
 ```markdown
-Ruling <NEXT NUMBER> (2026-12-07) — CRM-1 prompt additions; qa-v0 untouched.
+Ruling 32 (2026-12-07) — CRM-1 prompt additions; qa-v0 untouched.
 Extends the Ruling 20 digest-asset list; follows the prompt-governance
 rule in src/wikimind/qa/prompts.py's module docstring (any change —
 including whitespace — requires a new governance instruction and a
