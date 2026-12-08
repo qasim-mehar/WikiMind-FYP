@@ -1503,10 +1503,10 @@ def _run_fixture(test_dsn: str, fixture: dict) -> CaseResult:
 
     import psycopg
     from psycopg.rows import dict_row
-    from wikimind.chat.store import SqlConversationStore
-    from wikimind.qa.chat import answer_turn
 
+    from wikimind.chat.store import SqlConversationStore
     from wikimind.llm import CostMeter, InMemorySink
+    from wikimind.qa.chat import answer_turn
 
     seed_conn = psycopg.connect(test_dsn, autocommit=True)
     engine_conn = psycopg.connect(test_dsn, autocommit=True, row_factory=dict_row)
