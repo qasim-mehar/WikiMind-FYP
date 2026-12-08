@@ -23,6 +23,44 @@ class DocumentSummary:
     sha256: str
     source_uri: str
     parser: str
+    added_at: datetime | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class CorpusClaim:
+    """One stored claim with its anchor quote, document, and node status."""
+
+    id: str
+    ref: str
+    text: str
+    anchor_quote: str
+    document_slug: str
+    document_title: str
+    source_uri: str
+    node_status: str
+
+
+@dataclass(frozen=True, slots=True)
+class CorpusNode:
+    """One non-memory node with its document links and outgoing edges."""
+
+    id: str
+    slug: str
+    title: str
+    node_type: str
+    description: str
+    document_slugs: tuple[str, ...]
+    edges: tuple[tuple[str, str], ...]
+
+
+@dataclass(frozen=True, slots=True)
+class CorpusSnapshot:
+    """Read-only projection of one project for the web interface."""
+
+    project: str
+    documents: tuple[DocumentSummary, ...]
+    claims: tuple[CorpusClaim, ...]
+    nodes: tuple[CorpusNode, ...]
 
 
 @dataclass(frozen=True, slots=True)

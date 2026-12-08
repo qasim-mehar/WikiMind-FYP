@@ -22,6 +22,9 @@ from wikimind.webapp.models import (
     AskView,
     CitationView,
     ClaimDetail,
+    CorpusClaim,
+    CorpusNode,
+    CorpusSnapshot,
     DocumentSummary,
     IngestOutcome,
     SelectableFile,
@@ -64,6 +67,35 @@ class FakeRepo:
 
     def selectable_files(self) -> list[SelectableFile]:
         return [SelectableFile(path=Path("attention.txt"), name="attention.txt", size=42)]
+
+    def corpus(self) -> CorpusSnapshot:
+        return CorpusSnapshot(
+            project="webapp-sandbox",
+            documents=tuple(self.documents),
+            claims=(
+                CorpusClaim(
+                    id=CLAIM_ID,
+                    ref="c-111122223333",
+                    text="The model replaces recurrence with attention.",
+                    anchor_quote="attention instead of recurrence",
+                    document_slug="attention-is-all-you-need",
+                    document_title="Attention Is All You Need",
+                    source_uri="/sandbox/uploads/attention.txt",
+                    node_status="active",
+                ),
+            ),
+            nodes=(
+                CorpusNode(
+                    id="aaaaaaaa-bbbb-cccc-dddd-ffffffffffff",
+                    slug="attention-is-all-you-need",
+                    title="Attention Is All You Need",
+                    node_type="citation",
+                    description="Reference page for the Transformer paper.",
+                    document_slugs=("attention-is-all-you-need",),
+                    edges=(("self-attention", "part_of"),),
+                ),
+            ),
+        )
 
 
 def fake_ingestor(path: Path, reporter: StageReporter) -> IngestOutcome:
@@ -235,6 +267,41 @@ def test_claim_page_shows_claim_anchor_and_source_document(client: TestClient) -
     assert "attention instead of recurrence" in response.text
     assert "Attention Is All You Need" in response.text
     assert "active" in response.text
+
+
+def test_api_claim_json_matches_the_ui_claim_shape(client: TestClient) -> None:
+    response = client.get(f"/api/claims/{CLAIM_ID}")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["claim_id"] == CLAIM_ID
+    assert body["anchor_quote"] == "attention instead of recurrence"
+    assert body["status"] == "active"
+    assert client.get("/api/claims/not-a-uuid").status_code == 404
+
+
+def test_api_documents_json_projects_real_rows(client: TestClient) -> None:
+    response = client.get("/api/documents")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["project"] == "webapp-sandbox"
+    document = body["documents"][0]
+    assert document["slug"] == "attention-is-all-you-need"
+    assert document["claims"] == 7
+    assert document["status"] == "compiled"
+
+
+def test_api_corpus_json_is_labelled_engine_and_maps_node_types(client: TestClient) -> None:
+    response = client.get("/api/corpus")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["mode"] == "engine"
+    assert body["claims"][0]["nodeStatus"] == "active"
+    assert body["claims"][0]["quote"] == "attention instead of recurrence"
+    # Trust is a display projection, never claimed high without derivation.
+    assert body["claims"][0]["trust"] == "medium"
+    node = body["nodes"][0]
+    assert node["type"] == "reference"
+    assert node["edges"] == [{"to": "self-attention", "type": "part_of"}]
 
 
 def test_unknown_claim_is_404(client: TestClient) -> None:

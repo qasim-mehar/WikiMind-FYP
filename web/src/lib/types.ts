@@ -11,6 +11,8 @@ export type Claim = {
   sourceUri: string;
   status: ClaimStatus;
   trust: TrustTier;
+  /** Real graph status when the claim comes from the engine (authoritative). */
+  nodeStatus?: string;
 };
 
 export type DocumentStatus = "compiled" | "processing" | "failed";
@@ -37,7 +39,7 @@ export type EdgeType =
   | "uses"
   | "measured_by";
 
-export type NodeType = "reference" | "entity" | "concept";
+export type NodeType = "reference" | "entity" | "concept" | "synthetic";
 
 export type WikiNode = {
   id: string;
@@ -51,6 +53,8 @@ export type WikiNode = {
 
 export type Corpus = {
   project: string;
+  /** Which backend produced this corpus: the real engine or the demo store. */
+  mode?: "engine" | "demo";
   documents: WikiDocument[];
   claims: Claim[];
   nodes: WikiNode[];
@@ -78,6 +82,8 @@ export type AskAnswer = {
   tierLabel?: string | null;
   turnKind?: TurnKind | null;
   standaloneQuestion?: string;
+  /** Engine conversation this turn belongs to (real engine mode only). */
+  conversationId?: string;
 };
 
 // --- CRM-1 contract §e: TypeScript mirror of the §d wire types ---------------
@@ -107,6 +113,8 @@ export type Conversation = {
   brief: ConversationBrief;
   createdAt: string;
   updatedAt: string;
+  /** Id of the matching conversation in the real engine (engine mode only). */
+  engineId?: string;
 };
 
 export type Message = {

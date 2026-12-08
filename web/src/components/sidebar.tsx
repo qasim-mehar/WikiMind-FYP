@@ -20,6 +20,26 @@ import { useApp } from "./providers";
 import { conversationListLabel, messagesForConversation } from "@/lib/conversations";
 import { groupConversations } from "@/lib/group-threads";
 
+/** Backend mode from the server route: real engine or the offline demo. */
+function useBackendMode(): "engine" | "demo" | null {
+  const [mode, setMode] = useState<"engine" | "demo" | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/engine")
+      .then((response) => response.json())
+      .then((data) => {
+        if (!cancelled) setMode(data.mode === "demo" ? "demo" : "engine");
+      })
+      .catch(() => {
+        if (!cancelled) setMode(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  return mode;
+}
+
 const NAV = [
   { href: "/", label: "Ask", icon: MessageSquareText },
   { href: "/explore", label: "Explore", icon: Compass },
@@ -40,6 +60,7 @@ export function Sidebar() {
     mobileNavOpen,
     setMobileNavOpen,
   } = useApp();
+  const backendMode = useBackendMode();
   const [query, setQuery] = useState("");
   const searchRef = useRef<HTMLInputElement>(null);
 
@@ -207,7 +228,7 @@ export function Sidebar() {
         {collapsed ? (
           <div
             className="flex h-10 w-full items-center justify-center rounded-[10px] border border-line bg-surface text-[11px] font-bold text-accent-strong shadow-sm"
-            title="webapp-sandbox"
+            title={backendMode === "demo" ? "Demo data" : "Local engine"}
           >
             WS
           </div>
@@ -222,9 +243,20 @@ export function Sidebar() {
             </span>
             <span className="min-w-0 flex-1">
               <span className="block truncate text-[12px] font-semibold text-ink">
-                webapp-sandbox
+                WikiMind workspace
               </span>
-              <span className="block truncate text-[10.5px] text-faint">Local workspace</span>
+              <span className="flex items-center gap-1 truncate text-[10.5px] text-faint">
+                <span
+                  className={
+                    backendMode === "demo"
+                      ? "badge badge-warn px-1.5 py-0 text-[9.5px]"
+                      : "badge badge-ok px-1.5 py-0 text-[9.5px]"
+                  }
+                >
+                  {backendMode === "demo" ? "Demo" : backendMode === "engine" ? "Engine" : "…"}
+                </span>
+                {backendMode === "demo" ? "sample data" : "real local engine"}
+              </span>
             </span>
             <ChevronsUpDown size={13} className="flex-none text-faint" />
           </button>

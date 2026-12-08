@@ -35,9 +35,13 @@ from .models import (
     ChatCitationView,
     ChatTurnView,
     ConversationView,
+    CorpusClaim,
+    CorpusNode,
+    CorpusSnapshot,
     CreateConversationRequest,
     CreateProposalRequest,
     DecideProposalRequest,
+    DocumentSummary,
     MessageView,
     PostMessageRequest,
     ProposalView,
@@ -105,6 +109,75 @@ def _citation_json(view: ChatCitationView) -> dict[str, Any]:
         "text": view.text,
         "document_title": view.document_title,
         "source_uri": view.source_uri,
+    }
+
+
+def _document_json(view: DocumentSummary) -> dict[str, Any]:
+    """The Next.js ``WikiDocument`` shape (camelCase, contract-adjacent UI)."""
+
+    return {
+        "slug": view.slug,
+        "title": view.title,
+        "sourceUri": view.source_uri,
+        "parser": view.parser,
+        "sha256": view.sha256,
+        "claims": view.claim_count,
+        "status": "compiled",
+        "addedAt": _iso_z(view.added_at) if view.added_at is not None else "",
+    }
+
+
+def _corpus_claim_json(view: CorpusClaim) -> dict[str, Any]:
+    """The Next.js ``Claim`` shape.
+
+    ``status``/``trust`` are display projections of the graph status only:
+    the citation node's status is authoritative and is also sent verbatim
+    as ``nodeStatus``. A derived trust tier (PROJECT.md §12) does not exist
+    yet, so it is never claimed as high.
+    """
+
+    active = view.node_status == "active"
+    return {
+        "id": view.id,
+        "ref": view.ref,
+        "text": view.text,
+        "quote": view.anchor_quote,
+        "documentSlug": view.document_slug,
+        "documentTitle": view.document_title,
+        "sourceUri": view.source_uri,
+        "status": "verified" if active else "needs-check",
+        "trust": "medium" if active else "low",
+        "nodeStatus": view.node_status,
+    }
+
+
+_NODE_TYPE_MAP = {
+    "citation": "reference",
+    "entity": "entity",
+    "concept": "concept",
+    "synthetic": "synthetic",
+}
+
+
+def _corpus_node_json(view: CorpusNode) -> dict[str, Any]:
+    return {
+        "id": view.id,
+        "slug": view.slug,
+        "title": view.title,
+        "type": _NODE_TYPE_MAP.get(view.node_type, "reference"),
+        "description": view.description,
+        "documentSlugs": list(view.document_slugs),
+        "edges": [{"to": to, "type": edge_type} for to, edge_type in view.edges],
+    }
+
+
+def _corpus_json(view: CorpusSnapshot) -> dict[str, Any]:
+    return {
+        "project": view.project,
+        "mode": "engine",
+        "documents": [_document_json(item) for item in view.documents],
+        "claims": [_corpus_claim_json(item) for item in view.claims],
+        "nodes": [_corpus_node_json(item) for item in view.nodes],
     }
 
 
@@ -310,6 +383,50 @@ def create_app(*, service: WebService | None = None) -> FastAPI:
     @app.get("/ask", response_class=HTMLResponse)
     def ask_form() -> HTMLResponse:
         return HTMLResponse(pages.ask_page(_project(svc())))
+
+    # -- read-only JSON for the Next.js workspace --
+
+    @app.get("/api/corpus")
+    def api_corpus() -> JSONResponse:
+        try:
+            return JSONResponse(_corpus_json(svc().corpus()))
+        except Exception as exc:  # noqa: BLE001 - JSON routes must never leak a traceback
+            return _error_response(exc)
+
+    @app.get("/api/documents")
+    def api_documents() -> JSONResponse:
+        service = svc()
+        try:
+            documents = service.list_documents()
+        except Exception as exc:  # noqa: BLE001 - JSON routes must never leak a traceback
+            return _error_response(exc)
+        return JSONResponse(
+            {
+                "project": _project(service),
+                "documents": [_document_json(item) for item in documents],
+            }
+        )
+
+    @app.get("/api/claims/{claim_id}")
+    def api_claim(claim_id: str) -> JSONResponse:
+        try:
+            detail = svc().claim_detail(claim_id)
+        except Exception as exc:  # noqa: BLE001 - JSON routes must never leak a traceback
+            return _error_response(exc)
+        if detail is None:
+            return JSONResponse({"error": "claim not found"}, status_code=404)
+        return JSONResponse(
+            {
+                "claim_id": detail.claim_id,
+                "ref": detail.ref,
+                "text": detail.text,
+                "anchor_quote": detail.anchor_quote,
+                "document_slug": detail.document_slug,
+                "document_title": detail.document_title,
+                "source_uri": detail.source_uri,
+                "status": detail.status,
+            }
+        )
 
     @app.get("/claims/{claim_id}", response_class=HTMLResponse)
     def claim(claim_id: str) -> HTMLResponse:

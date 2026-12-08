@@ -409,6 +409,7 @@ export function AskWorkspace() {
     setPendingTurn,
     createConversation,
     appendMessage,
+    setConversationEngineId,
   } = useApp();
   const { corpus } = useCorpus();
   // Errors are keyed by conversation so one conversation's failure never
@@ -491,7 +492,13 @@ export function AskWorkspace() {
       const response = await fetch("/api/ask", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ question, history }),
+        // conversationId continues the real engine's conversation when this
+        // thread already has one; a new conversation sends none (isolation).
+        body: JSON.stringify({
+          question,
+          history,
+          conversationId: activeConversation?.engineId ?? null,
+        }),
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data?.error ?? "The wiki could not answer that.");
@@ -499,6 +506,10 @@ export function AskWorkspace() {
       const now = new Date().toISOString();
       const conversationId =
         targetConversationId ?? createConversation({ createdAt: now }).id;
+      // Persist the engine's conversation id so the next turn keeps context.
+      if (typeof data.conversationId === "string" && data.conversationId) {
+        setConversationEngineId(conversationId, data.conversationId);
+      }
 
       const turnKind = data.turnKind ?? null;
       const standaloneQuestion =

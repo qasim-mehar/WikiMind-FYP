@@ -50,6 +50,7 @@ from .models import (
     ConversationBriefView,
     ConversationListView,
     ConversationView,
+    CorpusSnapshot,
     DocumentSummary,
     IngestOutcome,
     JobProgress,
@@ -73,6 +74,8 @@ class WebService(Protocol):
     def claim_detail(self, claim_id: str) -> ClaimDetail | None: ...
 
     def selectable_files(self) -> list[SelectableFile]: ...
+
+    def corpus(self) -> CorpusSnapshot: ...
 
     def ask(self, question: str) -> AskView: ...
 
@@ -156,6 +159,9 @@ class SqlWebService:
 
     def selectable_files(self) -> list[SelectableFile]:
         return self.repo.selectable_files()
+
+    def corpus(self) -> CorpusSnapshot:
+        return self.repo.corpus()
 
     def ask(self, question: str) -> AskView:
         return self._asker(question)

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 
+import { engineMode, startIngestEngine } from "@/lib/server/engine";
 import { startIngest } from "@/lib/server/store";
 
 export const dynamic = "force-dynamic";
@@ -21,7 +22,7 @@ export async function POST(request: Request) {
     return NextResponse.json(
       {
         error:
-          "The demo pipeline reads .txt and .md files. PDF and HTML extraction needs the local Python engine.",
+          "This upload path reads .txt and .md files. Use the engine's /add page for PDFs and other formats.",
       },
       { status: 400 },
     );
@@ -34,6 +35,18 @@ export async function POST(request: Request) {
   const size = body.size ?? new TextEncoder().encode(text).length;
   if (size > MAX_BYTES) {
     return NextResponse.json({ error: "The file exceeds 10 MiB." }, { status: 400 });
+  }
+
+  if (engineMode() === "engine") {
+    try {
+      const jobId = await startIngestEngine(filename, text);
+      return NextResponse.json({ jobId });
+    } catch (error) {
+      return NextResponse.json(
+        { error: error instanceof Error ? error.message : "The engine refused the upload." },
+        { status: 502 },
+      );
+    }
   }
 
   const jobId = startIngest({ filename, size, text });

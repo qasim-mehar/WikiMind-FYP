@@ -50,6 +50,7 @@ type AppContextValue = {
   setPendingTurn: (turn: PendingTurn | null) => void;
   createConversation: (input?: { id?: string; title?: string; createdAt?: string }) => Conversation;
   appendMessage: (conversationId: string, message: Message) => Message | null;
+  setConversationEngineId: (conversationId: string, engineId: string) => void;
   removeConversation: (id: string) => void;
   clearConversations: () => void;
   sidebarCollapsed: boolean;
@@ -201,6 +202,19 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [commit],
   );
 
+  // The real engine owns the conversation that supplies follow-up context;
+  // the local record stores its id after the first turn so later turns can
+  // continue it (engine mode only; the demo leaves it unset).
+  const setConversationEngineId = useCallback(
+    (conversationId: string, engineId: string) => {
+      const nextConversations = conversationsRef.current.map((entry) =>
+        entry.id === conversationId ? { ...entry, engineId } : entry,
+      );
+      commit(nextConversations, messagesRef.current);
+    },
+    [commit],
+  );
+
   const removeConversation = useCallback(
     (id: string) => {
       commit(
@@ -240,6 +254,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setPendingTurn,
       createConversation,
       appendMessage,
+      setConversationEngineId,
       removeConversation,
       clearConversations,
       sidebarCollapsed,
@@ -255,6 +270,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       pendingTurn,
       createConversation,
       appendMessage,
+      setConversationEngineId,
       removeConversation,
       clearConversations,
       sidebarCollapsed,
