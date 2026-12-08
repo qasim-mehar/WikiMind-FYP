@@ -29,6 +29,9 @@ CONVERSATION_BRIEF_UPDATED = "conversation.brief_updated"
 CONVERSATION_ARCHIVED = "conversation.archived"
 CONVERSATION_PROPOSAL_CREATED = "conversation.proposal_created"
 CONVERSATION_PROPOSAL_DECIDED = "conversation.proposal_decided"
+# CRM-1 P7 (contract §a): emitted when a G1 summary proposal is applied and
+# the conversation's summary watermark advances into a memory node.
+MEMORY_COMPACTED = "memory.compacted"
 
 KNOWN_KINDS = frozenset(
     {
@@ -44,6 +47,7 @@ KNOWN_KINDS = frozenset(
         CONVERSATION_ARCHIVED,
         CONVERSATION_PROPOSAL_CREATED,
         CONVERSATION_PROPOSAL_DECIDED,
+        MEMORY_COMPACTED,
     }
 )
 
