@@ -22,7 +22,7 @@ from wikimind.llm import (
     Usage,
 )
 from wikimind.prices import EMBED_MODEL, FAKE_LLM_MODEL
-from wikimind.qa import chat
+from wikimind.qa import chat, entail
 from wikimind.qa.chat import (
     INSUFFICIENT_ANSWER,
     Message,
@@ -32,6 +32,7 @@ from wikimind.qa.chat import (
     rewrite_followup,
     tier_label_for,
 )
+from wikimind.qa.entail import ClaimEvidence
 from wikimind.qa.errors import AnswerGenerationError
 from wikimind.qa.pipeline import ClaimRecord
 from wikimind.qa.prompts import CALL_SITE_EMBED, claim_ref
@@ -207,6 +208,7 @@ def _run_turn(
     user_text="Tell me about attention",
     carry_over=(),
     preseed_meter: bool = False,
+    support_policy: str = "off",
 ):
     meter = CostMeter(InMemorySink())
     before_cost = 0.0
@@ -235,6 +237,7 @@ def _run_turn(
         embedder=embedder,
         drafter=fake_llm,
         meter=meter,
+        support_policy=support_policy,
     )
     return SimpleNamespace(
         result=result,
@@ -958,3 +961,83 @@ def test_per_turn_meter_delta_excludes_preseeded_events(monkeypatch) -> None:
         run.meter.total_shadow_cost_usd - run.before_cost, 12
     )
     assert run.result.ledger_events == 2  # embed.query + qa.chat this turn
+
+
+# --- P2 answer-time support ------------------------------------------------
+
+
+def test_tier_a_never_labels_insufficient_answer_as_grounded(monkeypatch) -> None:
+    """The §c.4 tier-A edge: array-only citation, empty grounded section."""
+
+    record = _record()
+    run = _run_turn(
+        monkeypatch,
+        retrieved=[record],
+        responses=[
+            _chat_payload(
+                "",
+                sufficient=True,
+                citations=(_citation(record.ref, record.document_slug),),
+            )
+        ],
+    )
+    assert run.result.tier == "A"
+    assert run.result.answer == INSUFFICIENT_ANSWER
+    assert run.result.sufficient is False
+    assert run.result.tier_label == "Insufficient evidence"
+
+
+def test_support_policy_strips_unverifiable_citations_and_forces_tier_c(monkeypatch) -> None:
+    record = _record()
+    monkeypatch.setattr(entail, "load_claim_evidence", lambda conn, pid, ids: {})
+    run = _run_turn(
+        monkeypatch,
+        retrieved=[record],
+        support_policy="anchor",
+        responses=[
+            _chat_payload(
+                f"Fact [{record.ref}].",
+                citations=(_citation(record.ref, record.document_slug),),
+            )
+        ],
+    )
+    assert run.result.tier == "C"
+    assert run.result.tier_label == "Insufficient evidence"
+    assert run.result.sufficient is False
+    assert run.result.citations == ()
+    assert run.result.support_stripped == 1
+    assert run.result.support_unverifiable == 1
+    assert "[c-" not in run.result.answer
+
+
+def test_support_policy_keeps_supported_citation(monkeypatch) -> None:
+    record = _record(text="Attention uses soft alignment.")
+    claim_uuid = record.claim_id
+    monkeypatch.setattr(
+        entail,
+        "load_claim_evidence",
+        lambda conn, pid, ids: {
+            claim_uuid: ClaimEvidence(
+                claim_id=claim_uuid,
+                anchor_quote="Attention uses soft alignment.",
+                channel_text="Attention uses soft alignment.",
+            )
+        },
+    )
+    run = _run_turn(
+        monkeypatch,
+        retrieved=[record],
+        support_policy="anchor",
+        responses=[
+            _chat_payload(
+                f"Attention uses soft alignment [{record.ref}].",
+                citations=(_citation(record.ref, record.document_slug),),
+            )
+        ],
+    )
+    assert run.result.tier == "A"
+    assert run.result.tier_label == "Grounded"
+    assert run.result.sufficient is True
+    assert len(run.result.citations) == 1
+    assert run.result.support_stripped == 0
+    assert run.result.supported_citations == 1

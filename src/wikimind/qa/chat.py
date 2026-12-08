@@ -30,7 +30,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from typing import TYPE_CHECKING, Any, Literal, TypeVar
 from uuid import UUID
@@ -43,6 +43,15 @@ from ..llm.cost import CostMeter
 from ..llm.errors import ResponseFormatError, WikiMindLLMError
 from ..llm.protocols import Embedder, LLMClient
 from . import reasoning
+from .entail import (
+    DEFAULT_SUPPORT_MAX_CLAIMS,
+    SupportChecker,
+    SupportPolicy,
+    SupportReport,
+    SupportStatus,
+    SupportTarget,
+    resolve_policy,
+)
 from .errors import (
     AnswerFormatError,
     AnswerGenerationError,
@@ -78,7 +87,12 @@ from .prompts import (
     build_rewrite_user_message,
     claim_ref,
 )
-from .verify import extract_cited_ids, map_cited_id, verify_citations
+from .verify import (
+    extract_cited_ids,
+    map_cited_id,
+    strip_unverified_refs,
+    verify_citations,
+)
 
 try:
     from ..chat.store import (
@@ -193,6 +207,12 @@ class ChatTurnResult:
     clarifying: bool  # True iff tier == "clarify"
     shadow_cost_usd: float  # PER-TURN delta (meter snapshot before/after)
     ledger_events: int  # PER-TURN delta, same snapshot rule
+    # P2 answer-time support check (zero/empty when the policy is "off").
+    support: SupportReport = field(default_factory=SupportReport)
+    verified_citations: int = 0
+    supported_citations: int = 0
+    support_stripped: int = 0
+    support_unverifiable: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -469,6 +489,11 @@ class _AssembledAnswer:
     citations: tuple[ChatCitation, ...]
     unverified_removed: int
     raw_sufficient: bool = True  # model-proposed sufficiency, pre-tier-clamp
+    support: SupportReport = field(default_factory=SupportReport)
+    verified_citations: int = 0
+    supported_citations: int = 0
+    support_stripped: int = 0
+    support_unverifiable: int = 0
 
 
 def _assemble_chat_answer(
@@ -477,8 +502,14 @@ def _assemble_chat_answer(
     provided: Sequence[ClaimRecord],
     *,
     meta: bool = False,
+    support: SupportChecker | None = None,
 ) -> _AssembledAnswer:
-    """Apply the frozen §c.4 verification adapter and tier table."""
+    """Apply the frozen §c.4 verification adapter and tier table.
+
+    ``support`` adds the P2 claim-support check between verification and the
+    tier table: only SUPPORTED citations survive into the tier decision, so a
+    grounded section with zero supported citations can never be tier A or B.
+    """
 
     if meta:
         grounded_ids = extract_cited_ids(payload.grounded, payload.citations)
@@ -512,6 +543,22 @@ def _assemble_chat_answer(
     }
     removed_grounded = verified_result.unverified_removed + len(extra_removed - fabricated_ids)
     verified = verified_result.citations
+    support_report = SupportReport()
+    if support is not None:
+        records_by_uuid = {str(record.claim_id): record for record in provided}
+        targets = tuple(
+            SupportTarget(
+                ref=records_by_uuid[citation.claim_id].ref,
+                claim_id=citation.claim_id,
+                text=records_by_uuid[citation.claim_id].text,
+            )
+            for citation in verified
+            if citation.claim_id in records_by_uuid
+        )
+        support_report = support.check(answer=verified_result.answer, targets=targets)
+        supported_ids = support_report.supported_claim_ids
+        verified = tuple(citation for citation in verified if citation.claim_id in supported_ids)
+        grounded_clean = strip_unverified_refs(grounded_clean, support_report.stripped_refs)
 
     general_clean, general_removed = _strip_shaped_refs(payload.general, None)
     removed_general = len(general_removed)
@@ -539,7 +586,9 @@ def _assemble_chat_answer(
         citations: tuple[ChatCitation, ...] = tuple(chat_citations)
     elif chat_citations:
         tier = "A"
-        sufficient = payload.sufficient
+        # An empty grounded section is not a grounded answer: never label the
+        # INSUFFICIENT_ANSWER fallback as "Grounded" (the §c.4 tier-A edge).
+        sufficient = payload.sufficient and bool(grounded_clean)
         answer = grounded_clean or INSUFFICIENT_ANSWER
         citations = tuple(chat_citations)
     elif general_clean:
@@ -553,6 +602,9 @@ def _assemble_chat_answer(
         answer = INSUFFICIENT_ANSWER
         citations = ()
 
+    if answer == INSUFFICIENT_ANSWER:
+        sufficient = False
+
     return _AssembledAnswer(
         answer=answer,
         tier=tier,
@@ -561,6 +613,15 @@ def _assemble_chat_answer(
         citations=citations,
         unverified_removed=removed_grounded + removed_general,
         raw_sufficient=payload.sufficient,
+        support=support_report,
+        verified_citations=len(verified_result.citations),
+        supported_citations=len(verified) if support is not None else 0,
+        support_stripped=(
+            len(verified_result.citations) - len(verified) if support is not None else 0
+        ),
+        support_unverifiable=sum(
+            1 for verdict in support_report.verdicts if verdict.status is SupportStatus.UNVERIFIABLE
+        ),
     )
 
 
@@ -754,6 +815,9 @@ def answer_turn(
     hub_claim_ranking: bool = True,
     reasoning_loop: bool = False,  # frozen off for CRM-1 v1
     max_retries: int = 3,  # QA_MAX_ATTEMPTS
+    support_policy: str | SupportPolicy = SupportPolicy.OFF,
+    support_max_claims: int = DEFAULT_SUPPORT_MAX_CLAIMS,
+    support_judge: LLMClient | None = None,
 ) -> ChatTurnResult:
     """Answer one conversational turn and persist it atomically (§b.4).
 
@@ -762,12 +826,28 @@ def answer_turn(
     update -> G1-due proposal creation -> return. Nothing is persisted on
     any failure before ``append_turn``. ``conn`` must be the same connection
     handed to the store (§b.3 connection contract).
+
+    ``support_policy`` (P2) adds claim-support checking after citation
+    verification; the library default is ``off`` so existing importers keep
+    today's behaviour, while the CLI defaults to ``anchor``.
     """
 
     if not user_text.strip():
         raise ValueError("user_text must not be empty")
     if claim_cap < 1:
         raise ValueError("claim_cap must be positive")
+
+    policy = resolve_policy(support_policy)
+    support_checker: SupportChecker | None = None
+    if policy is not SupportPolicy.OFF:
+        support_checker = SupportChecker(
+            conn=conn,
+            project_id=project_id,
+            policy=policy,
+            judge=support_judge,
+            max_claims=support_max_claims,
+            max_retries=max_retries,
+        )
 
     cost_before = meter.total_shadow_cost_usd
     events_before = len(meter.events)
@@ -870,7 +950,7 @@ def answer_turn(
             claims=prompt_claims,
         )
         payload = _compose_chat(drafter, user_message, max_retries=max_retries)
-        assembled = _assemble_chat_answer(payload, prompt_claims, provided)
+        assembled = _assemble_chat_answer(payload, prompt_claims, provided, support=support_checker)
 
         if reasoning_loop and reasoning.needs_reasoning_pass(standalone_question):
             # Frozen off by default; mirrors answer_question's replacement
@@ -882,7 +962,9 @@ def answer_turn(
                     user_message + reasoning.REFINEMENT_NUDGE,
                     max_retries=max_retries,
                 )
-                refined = _assemble_chat_answer(refined_payload, prompt_claims, provided)
+                refined = _assemble_chat_answer(
+                    refined_payload, prompt_claims, provided, support=support_checker
+                )
             except QAError:
                 refined = None
             if (
@@ -955,4 +1037,9 @@ def _persist_and_return(
         clarifying=assembled.tier == "clarify",
         shadow_cost_usd=round(meter.total_shadow_cost_usd - cost_before, 12),
         ledger_events=len(meter.events) - events_before,
+        support=assembled.support,
+        verified_citations=assembled.verified_citations,
+        supported_citations=assembled.supported_citations,
+        support_stripped=assembled.support_stripped,
+        support_unverifiable=assembled.support_unverifiable,
     )

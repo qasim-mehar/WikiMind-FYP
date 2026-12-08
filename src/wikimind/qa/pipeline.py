@@ -20,7 +20,7 @@ from __future__ import annotations
 import math
 import time
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import PurePosixPath
 from uuid import UUID
 
@@ -35,6 +35,15 @@ from ..llm.errors import ResponseFormatError, WikiMindLLMError
 from ..llm.protocols import Embedder, LLMClient
 from ..prices import EMBED_MODEL
 from . import reasoning
+from .entail import (
+    DEFAULT_SUPPORT_MAX_CLAIMS,
+    SupportChecker,
+    SupportPolicy,
+    SupportReport,
+    SupportStatus,
+    SupportTarget,
+    resolve_policy,
+)
 from .errors import AnswerFormatError, AnswerGenerationError, QARetrievalError
 from .prompts import (
     CALL_SITE_ANSWER,
@@ -46,7 +55,7 @@ from .prompts import (
     build_user_message,
     claim_ref,
 )
-from .verify import VerificationResult, verify_citations
+from .verify import VerificationResult, strip_unverified_refs, verify_citations
 
 # Pinned defaults. These are the "choice" the card asks to be fixed by tests.
 DEFAULT_SEED_K = 20
@@ -107,6 +116,13 @@ class AnswerResult:
     claim_cap: int
     truncated: bool
     unverified_removed: int = 0
+    # P2 answer-time support check. Counters are zero and the report is empty
+    # when the support policy is "off" (the library default).
+    support: SupportReport = field(default_factory=SupportReport)
+    verified_citations: int = 0
+    supported_citations: int = 0
+    support_stripped: int = 0
+    support_unverifiable: int = 0
 
 
 def _val(row: object, key: str, index: int) -> object:
@@ -523,6 +539,9 @@ def answer_question(
     max_retries: int = QA_MAX_ATTEMPTS,
     hub_claim_ranking: bool = DEFAULT_HUB_CLAIM_RANKING,
     reasoning_loop: bool = False,
+    support_policy: str | SupportPolicy = SupportPolicy.OFF,
+    support_max_claims: int = DEFAULT_SUPPORT_MAX_CLAIMS,
+    support_judge: LLMClient | None = None,
 ) -> AnswerResult:
     """Answer one question from the compiled graph.
 
@@ -537,6 +556,14 @@ def answer_question(
     prompt is never modified; only the untrusted user block gains a generic
     reasoning instruction (see :mod:`wikimind.qa.reasoning`). Off, this path is
     behaviourally identical to the pre-repair single blind pass.
+
+    ``support_policy`` adds the P2 answer-time claim-support check after
+    citation verification: ``anchor`` (deterministic anchor + lexical guard)
+    or ``judge`` (also one metered ``qa.entail`` call per checked claim, using
+    ``support_judge``). The library default is ``off`` so existing importers
+    keep today's behaviour; the CLI defaults to ``anchor``. Unsupported or
+    unverifiable citations are stripped, and ``sufficient`` is forced false
+    when no supported citation survives.
     """
 
     if not question.strip():
@@ -620,9 +647,37 @@ def answer_question(
         ):
             payload, verified = refined, refined_verified
 
+    # P2: support check runs on the final (possibly reasoning-refined) answer.
+    policy = resolve_policy(support_policy)
+    support_report = SupportReport()
+    sufficient = payload.sufficient
+    verified_count = len(verified.citations)
+    if policy is not SupportPolicy.OFF:
+        records_by_uuid = {str(claim.claim_id): claim for claim in claims}
+        targets = tuple(
+            SupportTarget(ref=record.ref, claim_id=str(record.claim_id), text=record.text)
+            for citation in verified.citations
+            if (record := records_by_uuid.get(citation.claim_id)) is not None
+        )
+        support_report = SupportChecker(
+            conn=conn,
+            project_id=project_id,
+            policy=policy,
+            judge=support_judge,
+            max_claims=support_max_claims,
+            max_retries=max_retries,
+        ).check(answer=verified.answer, targets=targets)
+        supported_ids = support_report.supported_claim_ids
+        kept = tuple(
+            citation for citation in verified.citations if citation.claim_id in supported_ids
+        )
+        answer_text = strip_unverified_refs(verified.answer, support_report.stripped_refs)
+        sufficient = payload.sufficient and bool(kept)
+        verified = VerificationResult(kept, verified.unverified_removed, answer_text)
+
     return AnswerResult(
         answer=verified.answer,
-        sufficient=payload.sufficient,
+        sufficient=sufficient,
         citations=verified.citations,
         claims=tuple(claims),
         shadow_cost_usd=meter.total_shadow_cost_usd,
@@ -632,4 +687,13 @@ def answer_question(
         claim_cap=claim_cap,
         truncated=truncated,
         unverified_removed=verified.unverified_removed,
+        support=support_report,
+        verified_citations=verified_count,
+        supported_citations=len(verified.citations) if policy is not SupportPolicy.OFF else 0,
+        support_stripped=(
+            verified_count - len(verified.citations) if policy is not SupportPolicy.OFF else 0
+        ),
+        support_unverifiable=sum(
+            1 for verdict in support_report.verdicts if verdict.status is SupportStatus.UNVERIFIABLE
+        ),
     )
