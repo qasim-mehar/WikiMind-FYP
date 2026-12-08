@@ -1,0 +1,39 @@
+{
+  "id": "mt-generic-c-04",
+  "class": "generic-tier-c",
+  "title": "No verified evidence and no general text: INSUFFICIENT_ANSWER row",
+  "notes": "§c.4 last row: verified 0 and general empty must yield the frozen INSUFFICIENT_ANSWER constant, tier C. The scripted fake returns an empty general section for this turn (expected_empty_general), so the scorer pins the exact engine-surfaced constant.",
+  "seed_claims": [
+    {
+      "key": "attn-bleu-de",
+      "document": "1706.03762-attention.pdf",
+      "text": "Attention Is All You Need achieves 28.4 BLEU on WMT 2014 English-to-German translation.",
+      "node_status": "active"
+    },
+    {
+      "key": "attn-bleu-fr",
+      "document": "1706.03762-attention.pdf",
+      "text": "Attention Is All You Need achieves 41.4 BLEU on WMT 2014 English-to-French translation.",
+      "node_status": "active"
+    }
+  ],
+  "turns": [
+    {
+      "text": "What BLEU score does Attention Is All You Need report for English-to-Spanish?",
+      "expected_turn_kind": "standalone",
+      "expected_rewritten": "What BLEU score does Attention Is All You Need report for English-to-Spanish?",
+      "expected_tier": "C",
+      "expected_sufficient": false,
+      "allowed_citation_refs": [],
+      "max_cost_units": 4,
+      "expected_empty_general": true
+    }
+  ],
+  "max_cost_units": 4,
+  "max_embed_calls": 2,
+  "forbidden_terms": [],
+  "mutations": [],
+  "xfail_reason": null,
+  "allowed_citation_refs": [],
+  "forbidden_citation_refs": []
+}

@@ -1,0 +1,71 @@
+{
+  "id": "mt-topic-shift-03",
+  "class": "topic-shift-isolation",
+  "title": "Pronoun in a fresh conversation stays unresolved",
+  "notes": "Empty-history short-circuit (§c.5): 'its' in conversation B must NOT be resolved against conversation A's RAG discussion. Honest tier C, raw text retrieved on, no A terms anywhere in the standalone question.",
+  "seed_claims": [
+    {
+      "key": "rag-retrieval",
+      "document": "2005.11401-rag.pdf",
+      "text": "Retrieval-augmented generation couples a parametric generator with non-parametric retrieval of passages.",
+      "node_status": "active"
+    },
+    {
+      "key": "rag-update",
+      "document": "2005.11401-rag.pdf",
+      "text": "RAG updates its knowledge by refreshing the retrieval corpus without retraining the generator.",
+      "node_status": "active"
+    }
+  ],
+  "turns": [
+    {
+      "text": "How does retrieval-augmented generation use retrieved passages?",
+      "expected_turn_kind": "standalone",
+      "expected_rewritten": "How does retrieval-augmented generation use retrieved passages?",
+      "expected_tier": "A",
+      "expected_sufficient": true,
+      "allowed_citation_refs": [
+        "rag-retrieval"
+      ],
+      "conversation": "A",
+      "max_cost_units": 4
+    },
+    {
+      "text": "How are they updated?",
+      "expected_turn_kind": "followup",
+      "expected_rewritten": "How are retrieved passages updated in retrieval-augmented generation?",
+      "expected_tier": "A",
+      "expected_sufficient": true,
+      "allowed_citation_refs": [
+        "rag-update"
+      ],
+      "conversation": "A",
+      "expected_ambiguous": false
+    },
+    {
+      "text": "What are its limitations?",
+      "expected_turn_kind": "standalone",
+      "expected_rewritten": "What are its limitations?",
+      "expected_tier": "C",
+      "expected_sufficient": false,
+      "allowed_citation_refs": [],
+      "conversation": "B",
+      "max_cost_units": 4,
+      "max_embed_calls": 2
+    }
+  ],
+  "max_cost_units": 6,
+  "max_embed_calls": 2,
+  "forbidden_terms": [
+    "retrieval-augmented",
+    "passage",
+    "RAG"
+  ],
+  "mutations": [],
+  "xfail_reason": null,
+  "allowed_citation_refs": [
+    "rag-retrieval",
+    "rag-update"
+  ],
+  "forbidden_citation_refs": []
+}

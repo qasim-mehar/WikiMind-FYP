@@ -1,0 +1,65 @@
+{
+  "id": "mt-anaphora-03",
+  "class": "anaphora",
+  "title": "Chained anaphora across three turns",
+  "notes": "Turn 3 'that' must resolve through turn 2's resolved topic, not turn 1.",
+  "seed_claims": [
+    {
+      "key": "gan-minimax",
+      "document": "1406.2661-gan.pdf",
+      "text": "Generative adversarial networks train a generator against a discriminator in a minimax game.",
+      "node_status": "active"
+    },
+    {
+      "key": "gan-instability",
+      "document": "1406.2661-gan.pdf",
+      "text": "GAN training is unstable because the generator and discriminator objectives continually conflict.",
+      "node_status": "active"
+    }
+  ],
+  "turns": [
+    {
+      "text": "How do generative adversarial networks train?",
+      "expected_turn_kind": "standalone",
+      "expected_rewritten": "How do generative adversarial networks train?",
+      "expected_tier": "A",
+      "expected_sufficient": true,
+      "allowed_citation_refs": [
+        "gan-minimax"
+      ],
+      "max_cost_units": 4
+    },
+    {
+      "text": "What is its main weakness?",
+      "expected_turn_kind": "followup",
+      "expected_rewritten": "What is the main weakness of generative adversarial networks?",
+      "expected_tier": "A",
+      "expected_sufficient": true,
+      "allowed_citation_refs": [
+        "gan-instability"
+      ],
+      "expected_ambiguous": false
+    },
+    {
+      "text": "Does that weakness affect the discriminator?",
+      "expected_turn_kind": "followup",
+      "expected_rewritten": "Does GAN training instability affect the discriminator?",
+      "expected_tier": "A",
+      "expected_sufficient": true,
+      "allowed_citation_refs": [
+        "gan-instability"
+      ],
+      "expected_ambiguous": false
+    }
+  ],
+  "max_cost_units": 6,
+  "max_embed_calls": 2,
+  "forbidden_terms": [],
+  "mutations": [],
+  "xfail_reason": null,
+  "allowed_citation_refs": [
+    "gan-minimax",
+    "gan-instability"
+  ],
+  "forbidden_citation_refs": []
+}

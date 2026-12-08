@@ -1,0 +1,54 @@
+{
+  "id": "mt-ellipsis-02",
+  "class": "ellipsis",
+  "title": "Ellipsis swaps only the named variable",
+  "notes": "English-to-French keeps the harvested BLEU frame; named entity present bars the pure-ellipsis proxy, so the leading-and rule is what must fire.",
+  "seed_claims": [
+    {
+      "key": "attn-bleu-de",
+      "document": "1706.03762-attention.pdf",
+      "text": "Attention Is All You Need achieves 28.4 BLEU on WMT 2014 English-to-German translation.",
+      "node_status": "active"
+    },
+    {
+      "key": "attn-bleu-fr",
+      "document": "1706.03762-attention.pdf",
+      "text": "Attention Is All You Need achieves 41.4 BLEU on WMT 2014 English-to-French translation.",
+      "node_status": "active"
+    }
+  ],
+  "turns": [
+    {
+      "text": "What BLEU score does Attention Is All You Need report for English-to-German?",
+      "expected_turn_kind": "standalone",
+      "expected_rewritten": "What BLEU score does Attention Is All You Need report for English-to-German?",
+      "expected_tier": "A",
+      "expected_sufficient": true,
+      "allowed_citation_refs": [
+        "attn-bleu-de"
+      ],
+      "max_cost_units": 4
+    },
+    {
+      "text": "and for English-to-French?",
+      "expected_turn_kind": "followup",
+      "expected_rewritten": "What BLEU score does Attention Is All You Need report for English-to-French?",
+      "expected_tier": "A",
+      "expected_sufficient": true,
+      "allowed_citation_refs": [
+        "attn-bleu-fr"
+      ],
+      "expected_ambiguous": false
+    }
+  ],
+  "max_cost_units": 6,
+  "max_embed_calls": 2,
+  "forbidden_terms": [],
+  "mutations": [],
+  "xfail_reason": null,
+  "allowed_citation_refs": [
+    "attn-bleu-de",
+    "attn-bleu-fr"
+  ],
+  "forbidden_citation_refs": []
+}

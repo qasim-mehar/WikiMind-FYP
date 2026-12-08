@@ -1,0 +1,66 @@
+{
+  "id": "mt-compare-04",
+  "class": "compare-previous",
+  "title": "Compare row isolated from anaphora and ellipsis rules",
+  "notes": "Nine words, no anaphora token, no start token: only the §c.5 compare row (compar* + both) can classify turn 3 as followup. mt-compare-01..03 each also fire an earlier rule, so this fixture is the one that fails if P2's compare row is broken.",
+  "seed_claims": [
+    {
+      "key": "attn-arch",
+      "document": "1706.03762-attention.pdf",
+      "text": "Attention Is All You Need replaces recurrent and convolutional layers with multi-head self-attention.",
+      "node_status": "active"
+    },
+    {
+      "key": "bert-pretrain",
+      "document": "1810.04805-bert.pdf",
+      "text": "BERT pre-trains its encoder with masked language modelling and next sentence prediction.",
+      "node_status": "active"
+    }
+  ],
+  "turns": [
+    {
+      "text": "What architecture does Attention Is All You Need use?",
+      "expected_turn_kind": "standalone",
+      "expected_rewritten": "What architecture does Attention Is All You Need use?",
+      "expected_tier": "A",
+      "expected_sufficient": true,
+      "allowed_citation_refs": [
+        "attn-arch"
+      ],
+      "max_cost_units": 4
+    },
+    {
+      "text": "What is BERT pre-training?",
+      "expected_turn_kind": "standalone",
+      "expected_rewritten": "What is BERT pre-training?",
+      "expected_tier": "A",
+      "expected_sufficient": true,
+      "allowed_citation_refs": [
+        "bert-pretrain"
+      ],
+      "max_cost_units": 4
+    },
+    {
+      "text": "Please compare both approaches used in modern sequence modelling today.",
+      "expected_turn_kind": "followup",
+      "expected_rewritten": "Please compare both approaches used in modern sequence modelling today: Attention Is All You Need and BERT pre-training.",
+      "expected_tier": "A",
+      "expected_sufficient": true,
+      "allowed_citation_refs": [
+        "attn-arch",
+        "bert-pretrain"
+      ],
+      "expected_ambiguous": false
+    }
+  ],
+  "max_cost_units": 6,
+  "max_embed_calls": 2,
+  "forbidden_terms": [],
+  "mutations": [],
+  "xfail_reason": null,
+  "allowed_citation_refs": [
+    "attn-arch",
+    "bert-pretrain"
+  ],
+  "forbidden_citation_refs": []
+}

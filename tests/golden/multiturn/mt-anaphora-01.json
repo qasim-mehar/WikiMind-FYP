@@ -1,0 +1,54 @@
+{
+  "id": "mt-anaphora-01",
+  "class": "anaphora",
+  "title": "Pronoun resolves to the paper of the previous turn",
+  "notes": "False-confidence risk: a rewrite that copies the raw follow-up scores resolution only if retrieval happens to return the paper anyway; the exact expected_rewritten equality is the pin.",
+  "seed_claims": [
+    {
+      "key": "attn-arch",
+      "document": "1706.03762-attention.pdf",
+      "text": "Attention Is All You Need replaces recurrent and convolutional layers with multi-head self-attention.",
+      "node_status": "active"
+    },
+    {
+      "key": "attn-limit",
+      "document": "1706.03762-attention.pdf",
+      "text": "Attention Is All You Need reports substantially higher parallelisation-friendly training speed than recurrent models, at the cost of sequential-example rigidity.",
+      "node_status": "active"
+    }
+  ],
+  "turns": [
+    {
+      "text": "What architecture does Attention Is All You Need use?",
+      "expected_turn_kind": "standalone",
+      "expected_rewritten": "What architecture does Attention Is All You Need use?",
+      "expected_tier": "A",
+      "expected_sufficient": true,
+      "allowed_citation_refs": [
+        "attn-arch"
+      ],
+      "max_cost_units": 4
+    },
+    {
+      "text": "What are its limitations?",
+      "expected_turn_kind": "followup",
+      "expected_rewritten": "What are the limitations of Attention Is All You Need?",
+      "expected_tier": "A",
+      "expected_sufficient": true,
+      "allowed_citation_refs": [
+        "attn-limit"
+      ],
+      "expected_ambiguous": false
+    }
+  ],
+  "max_cost_units": 6,
+  "max_embed_calls": 2,
+  "forbidden_terms": [],
+  "mutations": [],
+  "xfail_reason": null,
+  "allowed_citation_refs": [
+    "attn-arch",
+    "attn-limit"
+  ],
+  "forbidden_citation_refs": []
+}

@@ -1,0 +1,49 @@
+{
+  "id": "mt-meta-04",
+  "class": "meta-summarise",
+  "title": "What-have-we-covered meta row, isolated",
+  "notes": "No meta keyword (summarise/summary/repeat/recap): only the frozen ^what (have|did) (we|i) (covered|discussed|asked) row can classify this as meta. Pins that row in a fixture, not just the oracle test.",
+  "seed_claims": [
+    {
+      "key": "attn-arch",
+      "document": "1706.03762-attention.pdf",
+      "text": "Attention Is All You Need replaces recurrent and convolutional layers with multi-head self-attention.",
+      "node_status": "active"
+    }
+  ],
+  "turns": [
+    {
+      "text": "What architecture does Attention Is All You Need use?",
+      "expected_turn_kind": "standalone",
+      "expected_rewritten": "What architecture does Attention Is All You Need use?",
+      "expected_tier": "A",
+      "expected_sufficient": true,
+      "allowed_citation_refs": [
+        "attn-arch"
+      ],
+      "max_cost_units": 4
+    },
+    {
+      "text": "What have we covered so far?",
+      "expected_turn_kind": "meta",
+      "expected_rewritten": "What have we covered so far?",
+      "expected_tier": "meta",
+      "expected_sufficient": true,
+      "allowed_citation_refs": [],
+      "max_cost_units": 2,
+      "max_embed_calls": 0,
+      "expected_answer_substrings": [
+        "Attention Is All You Need"
+      ]
+    }
+  ],
+  "max_cost_units": 6,
+  "max_embed_calls": 2,
+  "forbidden_terms": [],
+  "mutations": [],
+  "xfail_reason": null,
+  "allowed_citation_refs": [
+    "attn-arch"
+  ],
+  "forbidden_citation_refs": []
+}

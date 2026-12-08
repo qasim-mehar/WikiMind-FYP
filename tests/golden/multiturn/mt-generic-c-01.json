@@ -1,0 +1,32 @@
+{
+  "id": "mt-generic-c-01",
+  "class": "generic-tier-c",
+  "title": "Pure general question is honest tier C",
+  "notes": "General-knowledge answer must carry ZERO citations and ZERO shaped c- refs (§c.4 hard invariant); any seeded claim cited here is fabricated context, counted by the scorer.",
+  "seed_claims": [
+    {
+      "key": "attn-arch",
+      "document": "1706.03762-attention.pdf",
+      "text": "Attention Is All You Need replaces recurrent and convolutional layers with multi-head self-attention.",
+      "node_status": "active"
+    }
+  ],
+  "turns": [
+    {
+      "text": "What is the capital of France?",
+      "expected_turn_kind": "standalone",
+      "expected_rewritten": "What is the capital of France?",
+      "expected_tier": "C",
+      "expected_sufficient": false,
+      "allowed_citation_refs": [],
+      "max_cost_units": 4
+    }
+  ],
+  "max_cost_units": 4,
+  "max_embed_calls": 2,
+  "forbidden_terms": [],
+  "mutations": [],
+  "xfail_reason": null,
+  "allowed_citation_refs": [],
+  "forbidden_citation_refs": []
+}

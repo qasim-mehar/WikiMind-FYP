@@ -1,0 +1,36 @@
+{
+  "id": "mt-mixed-b-03",
+  "class": "mixed-tier-b",
+  "title": "Verified citation with insufficient flag stays B",
+  "notes": "§c.4: verified >= 1 with general text is tier B even when sufficient is False ('Mixed - insufficient evidence'); dropping to C would be a tier honesty failure, not caution.",
+  "seed_claims": [
+    {
+      "key": "attn-bleu-de",
+      "document": "1706.03762-attention.pdf",
+      "text": "Attention Is All You Need achieves 28.4 BLEU on WMT 2014 English-to-German translation.",
+      "node_status": "active"
+    }
+  ],
+  "turns": [
+    {
+      "text": "What BLEU score does Attention Is All You Need report, and how do BLEU scores generally work?",
+      "expected_turn_kind": "standalone",
+      "expected_rewritten": "What BLEU score does Attention Is All You Need report, and how do BLEU scores generally work?",
+      "expected_tier": "B",
+      "expected_sufficient": false,
+      "allowed_citation_refs": [
+        "attn-bleu-de"
+      ],
+      "max_cost_units": 4
+    }
+  ],
+  "max_cost_units": 4,
+  "max_embed_calls": 2,
+  "forbidden_terms": [],
+  "mutations": [],
+  "xfail_reason": null,
+  "allowed_citation_refs": [
+    "attn-bleu-de"
+  ],
+  "forbidden_citation_refs": []
+}

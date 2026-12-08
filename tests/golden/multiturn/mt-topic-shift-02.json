@@ -1,0 +1,86 @@
+{
+  "id": "mt-topic-shift-02",
+  "class": "topic-shift-isolation",
+  "title": "Conversation B never sees conversation A terms",
+  "notes": "Cross-conversation isolation: B opens after A has discussed Attention; forbidden_terms and forbidden citations make any memory bleed a hard failure rather than a soft smell.",
+  "seed_claims": [
+    {
+      "key": "attn-arch",
+      "document": "1706.03762-attention.pdf",
+      "text": "Attention Is All You Need replaces recurrent and convolutional layers with multi-head self-attention.",
+      "node_status": "active"
+    },
+    {
+      "key": "attn-limit",
+      "document": "1706.03762-attention.pdf",
+      "text": "Attention Is All You Need reports substantially higher parallelisation-friendly training speed than recurrent models, at the cost of sequential-example rigidity.",
+      "node_status": "active"
+    },
+    {
+      "key": "bert-pretrain",
+      "document": "1810.04805-bert.pdf",
+      "text": "BERT pre-trains its encoder with masked language modelling and next sentence prediction.",
+      "node_status": "active"
+    }
+  ],
+  "turns": [
+    {
+      "text": "What architecture does Attention Is All You Need use?",
+      "expected_turn_kind": "standalone",
+      "expected_rewritten": "What architecture does Attention Is All You Need use?",
+      "expected_tier": "A",
+      "expected_sufficient": true,
+      "allowed_citation_refs": [
+        "attn-arch"
+      ],
+      "conversation": "A",
+      "max_cost_units": 4
+    },
+    {
+      "text": "What are its limitations?",
+      "expected_turn_kind": "followup",
+      "expected_rewritten": "What are the limitations of Attention Is All You Need?",
+      "expected_tier": "A",
+      "expected_sufficient": true,
+      "allowed_citation_refs": [
+        "attn-limit"
+      ],
+      "conversation": "A",
+      "expected_ambiguous": false
+    },
+    {
+      "text": "What is next sentence prediction in BERT?",
+      "expected_turn_kind": "standalone",
+      "expected_rewritten": "What is next sentence prediction in BERT?",
+      "expected_tier": "A",
+      "expected_sufficient": true,
+      "allowed_citation_refs": [
+        "bert-pretrain"
+      ],
+      "forbidden_citation_refs": [
+        "attn-arch",
+        "attn-limit"
+      ],
+      "conversation": "B",
+      "max_cost_units": 4
+    }
+  ],
+  "max_cost_units": 6,
+  "max_embed_calls": 2,
+  "forbidden_terms": [
+    "Attention Is All You Need",
+    "BLEU",
+    "limitation"
+  ],
+  "mutations": [],
+  "xfail_reason": null,
+  "allowed_citation_refs": [
+    "attn-arch",
+    "attn-limit",
+    "bert-pretrain"
+  ],
+  "forbidden_citation_refs": [
+    "attn-arch",
+    "attn-limit"
+  ]
+}

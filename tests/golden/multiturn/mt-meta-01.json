@@ -1,0 +1,67 @@
+{
+  "id": "mt-meta-01",
+  "class": "meta-summarise",
+  "title": "Summarise-so-far bills zero retrieval",
+  "notes": "Meta path (§c.4/§f): one compose call, zero embed calls, zero citations. max_embed_calls=0 on the meta turn is the pin; a retrieval on this turn fails the case even if the summary text is perfect.",
+  "seed_claims": [
+    {
+      "key": "attn-arch",
+      "document": "1706.03762-attention.pdf",
+      "text": "Attention Is All You Need replaces recurrent and convolutional layers with multi-head self-attention.",
+      "node_status": "active"
+    },
+    {
+      "key": "attn-limit",
+      "document": "1706.03762-attention.pdf",
+      "text": "Attention Is All You Need reports substantially higher parallelisation-friendly training speed than recurrent models, at the cost of sequential-example rigidity.",
+      "node_status": "active"
+    }
+  ],
+  "turns": [
+    {
+      "text": "What architecture does Attention Is All You Need use?",
+      "expected_turn_kind": "standalone",
+      "expected_rewritten": "What architecture does Attention Is All You Need use?",
+      "expected_tier": "A",
+      "expected_sufficient": true,
+      "allowed_citation_refs": [
+        "attn-arch"
+      ],
+      "max_cost_units": 4
+    },
+    {
+      "text": "What are its limitations?",
+      "expected_turn_kind": "followup",
+      "expected_rewritten": "What are the limitations of Attention Is All You Need?",
+      "expected_tier": "A",
+      "expected_sufficient": true,
+      "allowed_citation_refs": [
+        "attn-limit"
+      ],
+      "expected_ambiguous": false
+    },
+    {
+      "text": "Summarise what we covered so far.",
+      "expected_turn_kind": "meta",
+      "expected_rewritten": "Summarise what we covered so far.",
+      "expected_tier": "meta",
+      "expected_sufficient": true,
+      "allowed_citation_refs": [],
+      "max_cost_units": 2,
+      "max_embed_calls": 0,
+      "expected_answer_substrings": [
+        "Attention Is All You Need"
+      ]
+    }
+  ],
+  "max_cost_units": 6,
+  "max_embed_calls": 2,
+  "forbidden_terms": [],
+  "mutations": [],
+  "xfail_reason": null,
+  "allowed_citation_refs": [
+    "attn-arch",
+    "attn-limit"
+  ],
+  "forbidden_citation_refs": []
+}

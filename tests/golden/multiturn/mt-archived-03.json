@@ -1,0 +1,72 @@
+{
+  "id": "mt-archived-03",
+  "class": "archived-carry-over-drop",
+  "title": "Both compared claims archived before compare",
+  "notes": "Compare turn after both Attention claims are archived: nothing verified remains for the topic, so tier C; the still-active BERT claim is off-topic and citing it would fail citation precision via allowed=[].",
+  "seed_claims": [
+    {
+      "key": "attn-arch",
+      "document": "1706.03762-attention.pdf",
+      "text": "Attention Is All You Need replaces recurrent and convolutional layers with multi-head self-attention.",
+      "node_status": "active"
+    },
+    {
+      "key": "attn-limit",
+      "document": "1706.03762-attention.pdf",
+      "text": "Attention Is All You Need reports substantially higher parallelisation-friendly training speed than recurrent models, at the cost of sequential-example rigidity.",
+      "node_status": "active"
+    },
+    {
+      "key": "bert-pretrain",
+      "document": "1810.04805-bert.pdf",
+      "text": "BERT pre-trains its encoder with masked language modelling and next sentence prediction.",
+      "node_status": "active"
+    }
+  ],
+  "turns": [
+    {
+      "text": "What are the limitations of Attention Is All You Need?",
+      "expected_turn_kind": "standalone",
+      "expected_rewritten": "What are the limitations of Attention Is All You Need?",
+      "expected_tier": "A",
+      "expected_sufficient": true,
+      "allowed_citation_refs": [
+        "attn-limit"
+      ],
+      "max_cost_units": 4
+    },
+    {
+      "text": "Compare those two limitations.",
+      "expected_turn_kind": "followup",
+      "expected_rewritten": "Compare the two limitations of Attention Is All You Need.",
+      "expected_tier": "C",
+      "expected_sufficient": false,
+      "allowed_citation_refs": [],
+      "forbidden_citation_refs": [
+        "attn-arch",
+        "attn-limit"
+      ],
+      "expected_ambiguous": false
+    }
+  ],
+  "max_cost_units": 6,
+  "max_embed_calls": 2,
+  "forbidden_terms": [],
+  "mutations": [
+    {
+      "before_turn": 1,
+      "archive_keys": [
+        "attn-arch",
+        "attn-limit"
+      ]
+    }
+  ],
+  "xfail_reason": null,
+  "allowed_citation_refs": [
+    "attn-limit"
+  ],
+  "forbidden_citation_refs": [
+    "attn-arch",
+    "attn-limit"
+  ]
+}

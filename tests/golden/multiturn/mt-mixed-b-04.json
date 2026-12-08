@@ -1,0 +1,36 @@
+{
+  "id": "mt-mixed-b-04",
+  "class": "mixed-tier-b",
+  "title": "Grounded but insufficient stays tier A (sufficient=False)",
+  "notes": "Sibling of mt-mixed-b-03 pinning the other insufficient row: §c.4 verified >= 1 with empty general is tier A even when sufficient is False ('Insufficient evidence' label). The corpus backs only the German score, so sufficiency must be False while the German citation still verifies.",
+  "seed_claims": [
+    {
+      "key": "attn-bleu-de",
+      "document": "1706.03762-attention.pdf",
+      "text": "Attention Is All You Need achieves 28.4 BLEU on WMT 2014 English-to-German translation.",
+      "node_status": "active"
+    }
+  ],
+  "turns": [
+    {
+      "text": "What BLEU scores does Attention Is All You Need report for English-to-German and English-to-French?",
+      "expected_turn_kind": "standalone",
+      "expected_rewritten": "What BLEU scores does Attention Is All You Need report for English-to-German and English-to-French?",
+      "expected_tier": "A",
+      "expected_sufficient": false,
+      "allowed_citation_refs": [
+        "attn-bleu-de"
+      ],
+      "max_cost_units": 4
+    }
+  ],
+  "max_cost_units": 4,
+  "max_embed_calls": 2,
+  "forbidden_terms": [],
+  "mutations": [],
+  "xfail_reason": null,
+  "allowed_citation_refs": [
+    "attn-bleu-de"
+  ],
+  "forbidden_citation_refs": []
+}

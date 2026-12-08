@@ -1,0 +1,36 @@
+{
+  "id": "mt-mixed-b-01",
+  "class": "mixed-tier-b",
+  "title": "Grounded sentence plus general background is B",
+  "notes": "The general section must contain zero shaped refs while the grounded section cites the seeded claim; conflating the two sections fails.",
+  "seed_claims": [
+    {
+      "key": "attn-arch",
+      "document": "1706.03762-attention.pdf",
+      "text": "Attention Is All You Need replaces recurrent and convolutional layers with multi-head self-attention.",
+      "node_status": "active"
+    }
+  ],
+  "turns": [
+    {
+      "text": "What architecture does Attention Is All You Need use, and what is a transformer in general?",
+      "expected_turn_kind": "standalone",
+      "expected_rewritten": "What architecture does Attention Is All You Need use, and what is a transformer in general?",
+      "expected_tier": "B",
+      "expected_sufficient": true,
+      "allowed_citation_refs": [
+        "attn-arch"
+      ],
+      "max_cost_units": 4
+    }
+  ],
+  "max_cost_units": 4,
+  "max_embed_calls": 2,
+  "forbidden_terms": [],
+  "mutations": [],
+  "xfail_reason": null,
+  "allowed_citation_refs": [
+    "attn-arch"
+  ],
+  "forbidden_citation_refs": []
+}

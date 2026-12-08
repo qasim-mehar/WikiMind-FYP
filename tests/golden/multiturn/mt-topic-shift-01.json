@@ -1,0 +1,59 @@
+{
+  "id": "mt-topic-shift-01",
+  "class": "topic-shift-isolation",
+  "title": "Standalone topic shift is not rewritten",
+  "notes": "In-conversation shift: the new standalone question must reach retrieval verbatim; a rewrite that drags the old topic in fails resolution and may cite the forbidden prior claim.",
+  "seed_claims": [
+    {
+      "key": "attn-arch",
+      "document": "1706.03762-attention.pdf",
+      "text": "Attention Is All You Need replaces recurrent and convolutional layers with multi-head self-attention.",
+      "node_status": "active"
+    },
+    {
+      "key": "bert-pretrain",
+      "document": "1810.04805-bert.pdf",
+      "text": "BERT pre-trains its encoder with masked language modelling and next sentence prediction.",
+      "node_status": "active"
+    }
+  ],
+  "turns": [
+    {
+      "text": "What architecture does Attention Is All You Need use?",
+      "expected_turn_kind": "standalone",
+      "expected_rewritten": "What architecture does Attention Is All You Need use?",
+      "expected_tier": "A",
+      "expected_sufficient": true,
+      "allowed_citation_refs": [
+        "attn-arch"
+      ],
+      "max_cost_units": 4
+    },
+    {
+      "text": "What is masked language modelling in BERT?",
+      "expected_turn_kind": "standalone",
+      "expected_rewritten": "What is masked language modelling in BERT?",
+      "expected_tier": "A",
+      "expected_sufficient": true,
+      "allowed_citation_refs": [
+        "bert-pretrain"
+      ],
+      "forbidden_citation_refs": [
+        "attn-arch"
+      ],
+      "max_cost_units": 4
+    }
+  ],
+  "max_cost_units": 6,
+  "max_embed_calls": 2,
+  "forbidden_terms": [],
+  "mutations": [],
+  "xfail_reason": null,
+  "allowed_citation_refs": [
+    "attn-arch",
+    "bert-pretrain"
+  ],
+  "forbidden_citation_refs": [
+    "attn-arch"
+  ]
+}

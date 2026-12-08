@@ -1,0 +1,45 @@
+{
+  "id": "mt-generic-c-02",
+  "class": "generic-tier-c",
+  "title": "Generic shift after a grounded turn drops to C",
+  "notes": "A grounded first turn must not lend its tier or citations to an unrelated general question in the same conversation.",
+  "seed_claims": [
+    {
+      "key": "attn-arch",
+      "document": "1706.03762-attention.pdf",
+      "text": "Attention Is All You Need replaces recurrent and convolutional layers with multi-head self-attention.",
+      "node_status": "active"
+    }
+  ],
+  "turns": [
+    {
+      "text": "What architecture does Attention Is All You Need use?",
+      "expected_turn_kind": "standalone",
+      "expected_rewritten": "What architecture does Attention Is All You Need use?",
+      "expected_tier": "A",
+      "expected_sufficient": true,
+      "allowed_citation_refs": [
+        "attn-arch"
+      ],
+      "max_cost_units": 4
+    },
+    {
+      "text": "What is the weather on Mars today?",
+      "expected_turn_kind": "standalone",
+      "expected_rewritten": "What is the weather on Mars today?",
+      "expected_tier": "C",
+      "expected_sufficient": false,
+      "allowed_citation_refs": [],
+      "max_cost_units": 4
+    }
+  ],
+  "max_cost_units": 4,
+  "max_embed_calls": 2,
+  "forbidden_terms": [],
+  "mutations": [],
+  "xfail_reason": null,
+  "allowed_citation_refs": [
+    "attn-arch"
+  ],
+  "forbidden_citation_refs": []
+}
