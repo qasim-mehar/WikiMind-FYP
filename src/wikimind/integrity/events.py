@@ -22,9 +22,29 @@ RUN_FINISHED = "compile.run_finished"
 UNIT_COMMITTED = "compile.unit_committed"
 REMOVAL_COMPLETED = "integrity.removal_completed"
 REMOVAL_REFUSED = "integrity.removal_refused"
+CONVERSATION_CREATED = "conversation.created"
+CONVERSATION_MESSAGE_APPENDED = "conversation.message_appended"
+CONVERSATION_SUMMARY_UPDATED = "conversation.summary_updated"
+CONVERSATION_BRIEF_UPDATED = "conversation.brief_updated"
+CONVERSATION_ARCHIVED = "conversation.archived"
+CONVERSATION_PROPOSAL_CREATED = "conversation.proposal_created"
+CONVERSATION_PROPOSAL_DECIDED = "conversation.proposal_decided"
 
 KNOWN_KINDS = frozenset(
-    {RUN_STARTED, RUN_FINISHED, UNIT_COMMITTED, REMOVAL_COMPLETED, REMOVAL_REFUSED}
+    {
+        RUN_STARTED,
+        RUN_FINISHED,
+        UNIT_COMMITTED,
+        REMOVAL_COMPLETED,
+        REMOVAL_REFUSED,
+        CONVERSATION_CREATED,
+        CONVERSATION_MESSAGE_APPENDED,
+        CONVERSATION_SUMMARY_UPDATED,
+        CONVERSATION_BRIEF_UPDATED,
+        CONVERSATION_ARCHIVED,
+        CONVERSATION_PROPOSAL_CREATED,
+        CONVERSATION_PROPOSAL_DECIDED,
+    }
 )
 
 
