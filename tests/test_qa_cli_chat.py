@@ -454,9 +454,13 @@ def test_help_surfaces() -> None:
     assert "list" in conv.output and "show" in conv.output
     chat_help = runner.invoke(root_app, ["chat", "--help"])
     assert chat_help.exit_code == 0
-    assert "--conversation" in chat_help.output
+    # Rich wraps long option names at narrow terminal widths (CI), splitting
+    # e.g. "--conversation" across lines; compare whitespace/ANSI-free text.
+    squashed_chat = re.sub(r"\s+", "", re.sub(r"\x1b\[[0-9;]*m", "", chat_help.output))
+    assert "--conversation" in squashed_chat
     ask_help = runner.invoke(root_app, ["ask", "--help"])
-    assert "--new-conversation" in ask_help.output
+    squashed_ask = re.sub(r"\s+", "", re.sub(r"\x1b\[[0-9;]*m", "", ask_help.output))
+    assert "--new-conversation" in squashed_ask
 
 
 # --- DB integration (Ruling 23): real Typer entry, template DB, fake models ---
