@@ -10,15 +10,38 @@ from __future__ import annotations
 import base64
 import binascii
 from collections.abc import Callable
+from datetime import UTC, datetime
 from pathlib import Path
-from uuid import uuid4
+from typing import Any
+from uuid import UUID, uuid4
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import HTMLResponse, JSONResponse
 from pydantic import BaseModel, Field
 
+from ..chat.errors import (
+    ChatStoreError,
+    ConversationNotFoundError,
+    PromotionRefusedError,
+    ProposalNotFoundError,
+)
 from ..config import redact
+from ..llm.errors import WikiMindLLMError
+from ..qa.errors import QAError
 from . import pages
+from .config import WebConfigError
+from .models import (
+    ChatCitationView,
+    ChatTurnView,
+    ConversationView,
+    CreateConversationRequest,
+    CreateProposalRequest,
+    DecideProposalRequest,
+    MessageView,
+    PostMessageRequest,
+    ProposalView,
+)
 from .service import WebService, build_service
 
 _MAX_UPLOAD_BYTES = 10 * 1024 * 1024
@@ -41,6 +64,127 @@ def _project(service: WebService) -> str:
     return str(getattr(config, "project_ref", "")) if config is not None else ""
 
 
+def _iso_z(value: datetime) -> str:
+    """Render a tz-aware datetime as ISO8601-Z (contract §d wire format)."""
+
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=UTC)
+    return value.astimezone(UTC).isoformat().replace("+00:00", "Z")
+
+
+def _brief_json(view: ConversationView) -> dict[str, Any]:
+    brief = view.brief
+    return {
+        "question": brief.question,
+        "findings": list(brief.findings),
+        "contradictions": list(brief.contradictions),
+        "gaps": list(brief.gaps),
+        "sources": list(brief.sources),
+    }
+
+
+def _conversation_json(view: ConversationView) -> dict[str, Any]:
+    return {
+        "id": view.id,
+        "title": view.title,
+        "status": view.status,
+        "summary": view.summary,
+        "summary_through_seq": view.summary_through_seq,
+        "brief": _brief_json(view),
+        "created_at": _iso_z(view.created_at),
+        "updated_at": _iso_z(view.updated_at),
+    }
+
+
+def _citation_json(view: ChatCitationView) -> dict[str, Any]:
+    return {
+        "claim_id": view.claim_id,
+        "ref": view.ref,
+        "document_slug": view.document_slug,
+        "node_status": view.node_status,
+        "text": view.text,
+        "document_title": view.document_title,
+        "source_uri": view.source_uri,
+    }
+
+
+def _message_json(view: MessageView) -> dict[str, Any]:
+    return {
+        "id": view.id,
+        "conversation_id": view.conversation_id,
+        "seq": view.seq,
+        "role": view.role,
+        "content": view.content,
+        "turn_kind": view.turn_kind,
+        "standalone_question": view.standalone_question,
+        "tier": view.tier,
+        "tier_label": view.tier_label,
+        "sufficient": view.sufficient,
+        "citations": [_citation_json(item) for item in view.citations],
+        "created_at": _iso_z(view.created_at),
+    }
+
+
+def _turn_json(view: ChatTurnView) -> dict[str, Any]:
+    return {
+        "conversation_id": view.conversation_id,
+        "user_message": _message_json(view.user_message),
+        "assistant_message": _message_json(view.assistant_message),
+        "answer": view.answer,
+        "standalone_question": view.standalone_question,
+        "tier": view.tier,
+        "tier_label": view.tier_label,
+        "sufficient": view.sufficient,
+        "citations": [_citation_json(item) for item in view.citations],
+        "unverified_removed": view.unverified_removed,
+        "clarifying": view.clarifying,
+        "shadow_cost_usd": view.shadow_cost_usd,
+    }
+
+
+def _proposal_json(view: ProposalView) -> dict[str, Any]:
+    return {
+        "id": view.id,
+        "conversation_id": view.conversation_id,
+        "kind": view.kind,
+        "status": view.status,
+        "payload": view.payload,
+        "applied_node_id": view.applied_node_id,
+        "created_at": _iso_z(view.created_at),
+        "decided_at": _iso_z(view.decided_at) if view.decided_at is not None else None,
+    }
+
+
+def _uuid_or_none(value: str) -> UUID | None:
+    try:
+        return UUID(value)
+    except (ValueError, TypeError, AttributeError):
+        return None
+
+
+def _error_response(exc: Exception) -> JSONResponse:
+    """Map service failures to the frozen §d.1 shapes (400/404/409/502/503)."""
+
+    # Not-found errors get generic boundary messages: store phrasing embeds
+    # the server-resolved project UUID, which must not leak to clients.
+    if isinstance(exc, ConversationNotFoundError):
+        return JSONResponse({"error": "conversation not found"}, status_code=404)
+    if isinstance(exc, ProposalNotFoundError):
+        return JSONResponse({"error": "proposal not found"}, status_code=404)
+    if isinstance(exc, PromotionRefusedError):
+        status_code = 409
+    elif isinstance(exc, WebConfigError):
+        status_code = 503
+    elif isinstance(exc, (QAError, WikiMindLLMError)):
+        status_code = 502
+    elif isinstance(exc, ChatStoreError):
+        status_code = 400
+    else:
+        status_code = 502
+    message = redact(str(exc)) or exc.__class__.__name__
+    return JSONResponse({"error": message}, status_code=status_code)
+
+
 def _safe_html(service: WebService, action: Callable[[], str]) -> HTMLResponse:
     try:
         return HTMLResponse(action())
@@ -58,6 +202,15 @@ def create_app(*, service: WebService | None = None) -> FastAPI:
         if app.state.service is None:
             app.state.service = build_service()
         return app.state.service
+
+    @app.exception_handler(RequestValidationError)
+    async def _validation_error_handler(
+        request: Request, exc: RequestValidationError
+    ) -> JSONResponse:
+        # Frozen §d.1: FastAPI's default 422 becomes a redacted 400.
+        errors = exc.errors()
+        message = str(errors[0].get("msg") or "invalid request") if errors else "invalid request"
+        return JSONResponse({"error": redact(message)}, status_code=400)
 
     @app.get("/", response_class=HTMLResponse)
     def home() -> HTMLResponse:
@@ -167,6 +320,109 @@ def create_app(*, service: WebService | None = None) -> FastAPI:
                 pages.error_page("claim not found", project=_project(service)), status_code=404
             )
         return HTMLResponse(pages.claim_page(detail, project=_project(service)))
+
+    # -- CRM-1 conversations (contract §d.1) --
+
+    @app.post("/conversations", status_code=201)
+    def create_conversation(
+        payload: CreateConversationRequest | None = None,
+    ) -> JSONResponse:
+        title = payload.title.strip() if payload is not None and payload.title else ""
+        if len(title) > 200:
+            return JSONResponse({"error": "title must be at most 200 characters"}, status_code=400)
+        try:
+            view = svc().create_conversation(title=title)
+            return JSONResponse(_conversation_json(view), status_code=201)
+        except Exception as exc:  # noqa: BLE001 - JSON routes must never leak a traceback
+            return _error_response(exc)
+
+    @app.get("/conversations")
+    def list_conversations(limit: int = 20, offset: int = 0) -> JSONResponse:
+        try:
+            result = svc().list_conversations(limit=limit, offset=offset)
+            return JSONResponse(
+                {
+                    "conversations": [_conversation_json(item) for item in result.conversations],
+                    "limit": result.limit,
+                    "offset": result.offset,
+                }
+            )
+        except Exception as exc:  # noqa: BLE001 - JSON routes must never leak a traceback
+            return _error_response(exc)
+
+    @app.get("/conversations/{conversation_id}")
+    def get_conversation(
+        conversation_id: str, after_seq: int = 0, limit: int = 200
+    ) -> JSONResponse:
+        cid = _uuid_or_none(conversation_id)
+        if cid is None:
+            return JSONResponse({"error": "conversation not found"}, status_code=404)
+        try:
+            result = svc().get_conversation(cid, after_seq=after_seq, limit=limit)
+            if result is None:
+                return JSONResponse({"error": "conversation not found"}, status_code=404)
+            view, messages = result
+            return JSONResponse(
+                {
+                    "conversation": _conversation_json(view),
+                    "messages": [_message_json(item) for item in messages],
+                }
+            )
+        except Exception as exc:  # noqa: BLE001 - JSON routes must never leak a traceback
+            return _error_response(exc)
+
+    @app.post("/conversations/{conversation_id}/messages", status_code=201)
+    def post_message(conversation_id: str, payload: PostMessageRequest) -> JSONResponse:
+        cid = _uuid_or_none(conversation_id)
+        if cid is None:
+            return JSONResponse({"error": "conversation not found"}, status_code=404)
+        content = payload.content
+        if not content.strip():
+            return JSONResponse({"error": "content must not be empty"}, status_code=400)
+        try:
+            view = svc().post_message(cid, content)
+            return JSONResponse(_turn_json(view), status_code=201)
+        except Exception as exc:  # noqa: BLE001 - JSON routes must never leak a traceback
+            return _error_response(exc)
+
+    @app.post("/conversations/{conversation_id}/proposals", status_code=201)
+    def create_proposal(conversation_id: str, payload: CreateProposalRequest) -> JSONResponse:
+        if payload.kind not in ("summary", "synthesis"):
+            return JSONResponse({"error": "kind must be 'summary' or 'synthesis'"}, status_code=400)
+        cid = _uuid_or_none(conversation_id)
+        if cid is None:
+            return JSONResponse({"error": "conversation not found"}, status_code=404)
+        try:
+            view = svc().create_proposal(cid, payload.kind)
+            return JSONResponse(_proposal_json(view), status_code=201)
+        except Exception as exc:  # noqa: BLE001 - JSON routes must never leak a traceback
+            return _error_response(exc)
+
+    @app.get("/conversations/{conversation_id}/proposals")
+    def list_proposals(conversation_id: str) -> JSONResponse:
+        cid = _uuid_or_none(conversation_id)
+        if cid is None:
+            return JSONResponse({"error": "conversation not found"}, status_code=404)
+        try:
+            proposals = svc().list_proposals(cid)
+            return JSONResponse({"proposals": [_proposal_json(item) for item in proposals]})
+        except Exception as exc:  # noqa: BLE001 - JSON routes must never leak a traceback
+            return _error_response(exc)
+
+    @app.post("/proposals/{proposal_id}/decide")
+    def decide_proposal(proposal_id: str, payload: DecideProposalRequest) -> JSONResponse:
+        if payload.decision not in ("applied", "rejected"):
+            return JSONResponse(
+                {"error": "decision must be 'applied' or 'rejected'"}, status_code=400
+            )
+        pid = _uuid_or_none(proposal_id)
+        if pid is None:
+            return JSONResponse({"error": "proposal not found"}, status_code=404)
+        try:
+            view = svc().decide_proposal(pid, payload.decision)
+            return JSONResponse(_proposal_json(view))
+        except Exception as exc:  # noqa: BLE001 - JSON routes must never leak a traceback
+            return _error_response(exc)
 
     return app
 
