@@ -12,9 +12,12 @@ Vectors cross the wire as pgvector string literals built by
 from __future__ import annotations
 
 import math
+from collections.abc import Sequence
 from uuid import UUID
 
 import psycopg
+
+from ..prices import EMBED_DIM
 
 _INSERT_EMBEDDING_SQL = """
 INSERT INTO embeddings (project_id, node_version_id, model, vec)
@@ -38,6 +41,22 @@ def format_vector(vector: list[float]) -> str:
         if not math.isfinite(value):
             raise ValueError("embedding vectors must be finite")
     return "[" + ", ".join(repr(value) for value in values) + "]"
+
+
+def validate_query_vector(vector: Sequence[float], *, dim: int = EMBED_DIM) -> None:
+    """Reject a query vector Postgres could not meaningfully search with.
+
+    The schema stores ``vector(384)``, so a wrong dimension or a non-finite
+    component (NaN/inf) is a caller bug. Raising a clear ``ValueError`` here
+    keeps it a local Python error instead of a Postgres cast error surfacing
+    mid-query.
+    """
+
+    if len(vector) != dim:
+        raise ValueError(f"query vector has dimension {len(vector)}, expected {dim}")
+    for component in vector:
+        if not math.isfinite(float(component)):
+            raise ValueError("query vector components must be finite")
 
 
 def stored_version_ids(conn: psycopg.Connection, project_id: UUID, model: str) -> set[UUID]:

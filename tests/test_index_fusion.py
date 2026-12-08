@@ -1,0 +1,265 @@
+"""Retrieval fusion policy: RRF math, status-aware hits, caps, validation."""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+from uuid import UUID, uuid4
+
+import psycopg
+import pytest
+from index_seed import (
+    basis_vector,
+    seed_edge,
+    seed_embedding,
+    seed_node,
+    seed_node_version,
+    seed_project,
+)
+
+from wikimind.index import (
+    AnnHit,
+    GraphHit,
+    RankedHit,
+    ann_search,
+    fulltext_search,
+    hybrid_fetch,
+    k_hop_expansion,
+    rrf_fuse,
+)
+
+MODEL = "test-fusion-model"
+
+
+@pytest.fixture
+def index_conn(test_dsn: str) -> Iterator[psycopg.Connection]:
+    with psycopg.connect(test_dsn, autocommit=True) as conn:
+        yield conn
+
+
+def _node(n: int) -> UUID:
+    """Deterministic UUID for hand-computed expectations."""
+
+    return UUID(int=n)
+
+
+# --- RRF math ---------------------------------------------------------------
+
+
+def test_rrf_fuse_known_answer_scores_and_order() -> None:
+    n1, n2, n3 = _node(1), _node(2), _node(3)
+    fused = rrf_fuse({"a": [n1, n2, n3], "b": [n2, n1]}, k=60)
+
+    # n1: 1/(60+1) + 1/(60+2); n2: 1/(60+2) + 1/(60+1); n3: 1/(60+3).
+    assert [hit.node_id for hit in fused] == [n1, n2, n3]
+    assert fused[0].score == pytest.approx(1 / 61 + 1 / 62)
+    assert fused[1].score == pytest.approx(1 / 62 + 1 / 61)
+    assert fused[2].score == pytest.approx(1 / 63)
+    assert fused[0].per_stream_ranks == {"a": 1, "b": 2}
+    assert fused[1].per_stream_ranks == {"a": 2, "b": 1}
+    assert fused[2].per_stream_ranks == {"a": 3}
+
+
+def test_rrf_fuse_weights_scale_stream_contributions() -> None:
+    n1, n2 = _node(1), _node(2)
+    fused = rrf_fuse({"a": [n1, n2], "b": [n2]}, k=60, weights={"a": 2.0})
+
+    assert [hit.node_id for hit in fused] == [n2, n1]
+    assert fused[0].score == pytest.approx(2 / 62 + 1 / 61)
+    assert fused[1].score == pytest.approx(2 / 61)
+
+
+def test_rrf_fuse_ties_break_by_best_rank_then_node_id() -> None:
+    n1, n2, n3 = _node(1), _node(2), _node(3)
+
+    # n1 and n2 tie on score and best rank (1); the node id decides.
+    fused = rrf_fuse({"a": [n1, n2], "b": [n2, n1]})
+    assert [hit.node_id for hit in fused[:2]] == [n1, n2]
+    assert fused[0].score == fused[1].score
+
+    # Reversing stream insertion order and hit order changes nothing.
+    again = rrf_fuse({"b": [n1, n2], "a": [n2, n1]})
+    assert [hit.node_id for hit in again[:2]] == [n1, n2]
+
+    # A duplicate inside one stream keeps only its best (first) rank.
+    fused = rrf_fuse({"a": [n3, n3, n1]})
+    assert fused[0].per_stream_ranks == {"a": 1}
+    assert fused[0].node_id == n3
+
+
+def test_rrf_fuse_rejects_bad_parameters() -> None:
+    with pytest.raises(ValueError, match="k must be positive"):
+        rrf_fuse({"a": [_node(1)]}, k=0)
+    with pytest.raises(ValueError, match="unknown streams"):
+        rrf_fuse({"a": [_node(1)]}, weights={"nope": 1.0})
+    with pytest.raises(ValueError, match="non-negative"):
+        rrf_fuse({"a": [_node(1)]}, weights={"a": -1.0})
+    with pytest.raises(ValueError, match="non-negative"):
+        rrf_fuse({"a": [_node(1)]}, weights={"a": float("nan")})
+
+
+def test_rrf_fuse_carries_status_from_hits() -> None:
+    node = _node(1)
+    ann = AnnHit(node_id=node, node_version_id=_node(2), similarity=0.5, status="stale")
+
+    fused = rrf_fuse({"ann": [ann]})
+
+    assert fused == [
+        RankedHit(node_id=node, score=1 / 61, per_stream_ranks={"ann": 1}, status="stale")
+    ]
+
+
+# --- Status-aware hits ------------------------------------------------------
+
+
+def test_status_filter_excludes_archived_by_default(index_conn) -> None:
+    project_id = seed_project(index_conn, uuid4().hex)
+    active = seed_node(index_conn, project_id, "active-page")
+    archived = seed_node(index_conn, project_id, "archived-page", status="archived")
+    retracted = seed_node(index_conn, project_id, "retracted-page", status="retracted")
+    for node_id, text in (
+        (active, "ferret active page"),
+        (archived, "ferret archived page"),
+        (retracted, "ferret retracted page"),
+    ):
+        version = seed_node_version(index_conn, project_id, node_id, text)
+        seed_embedding(index_conn, project_id, version, MODEL, basis_vector(0))
+
+    ann = ann_search(index_conn, project_id, basis_vector(0), k=10, model=MODEL)
+    assert [hit.node_id for hit in ann] == [active]
+    assert ann[0].status == "active"
+
+    fts = fulltext_search(index_conn, project_id, "ferret")
+    assert [hit.node_id for hit in fts] == [active]
+    assert fts[0].status == "active"
+
+    # Opting out of the filter returns everything, status carried on each hit.
+    all_ann = ann_search(
+        index_conn, project_id, basis_vector(0), k=10, model=MODEL, exclude_statuses=()
+    )
+    assert {hit.node_id for hit in all_ann} == {active, archived, retracted}
+    assert {hit.node_id: hit.status for hit in all_ann} == {
+        active: "active",
+        archived: "archived",
+        retracted: "retracted",
+    }
+    all_fts = fulltext_search(index_conn, project_id, "ferret", exclude_statuses=())
+    assert {hit.node_id for hit in all_fts} == {active, archived, retracted}
+
+    with pytest.raises(ValueError, match="unknown node statuses"):
+        ann_search(
+            index_conn, project_id, basis_vector(0), model=MODEL, exclude_statuses=("bogus",)
+        )
+
+
+def test_graph_expansion_status_filter_and_opt_out(index_conn) -> None:
+    project_id = seed_project(index_conn, uuid4().hex)
+    seed = seed_node(index_conn, project_id, "seed")
+    archived = seed_node(index_conn, project_id, "archived", status="archived")
+    active = seed_node(index_conn, project_id, "active")
+    seed_edge(index_conn, project_id, seed, archived)
+    seed_edge(index_conn, project_id, seed, active)
+
+    default = k_hop_expansion(index_conn, project_id, [seed], hops=1)
+    assert {hit.node_id for hit in default} == {seed, active}
+
+    unfiltered = k_hop_expansion(index_conn, project_id, [seed], hops=1, exclude_statuses=())
+    assert {hit.node_id: hit.status for hit in unfiltered} == {
+        seed: "active",
+        archived: "archived",
+        active: "active",
+    }
+    assert all(isinstance(hit, GraphHit) for hit in unfiltered)
+
+
+# --- Project scoping defense ------------------------------------------------
+
+
+def test_ann_cannot_leak_a_foreign_node_through_a_cross_project_embedding(index_conn) -> None:
+    project_a = seed_project(index_conn, uuid4().hex)
+    project_b = seed_project(index_conn, uuid4().hex)
+    node_a = seed_node(index_conn, project_a, "local")
+    version_a = seed_node_version(index_conn, project_a, node_a, "local page")
+    seed_embedding(index_conn, project_a, version_a, MODEL, basis_vector(0))
+    node_b = seed_node(index_conn, project_b, "foreign")
+    version_b = seed_node_version(index_conn, project_b, node_b, "foreign page")
+    # Malformed row: the embedding claims project A but points at B's version.
+    seed_embedding(index_conn, project_a, version_b, MODEL, basis_vector(0))
+
+    hits = ann_search(index_conn, project_a, basis_vector(0), k=10, model=MODEL)
+
+    assert [hit.node_id for hit in hits] == [node_a]
+
+
+# --- Bounded expansion ------------------------------------------------------
+
+
+def _hub(conn) -> tuple[UUID, UUID, list[UUID]]:
+    project_id = seed_project(conn, uuid4().hex)
+    hub = seed_node(conn, project_id, "hub")
+    leaves = [seed_node(conn, project_id, f"leaf-{index}") for index in range(6)]
+    for leaf in leaves:
+        seed_edge(conn, project_id, hub, leaf)
+    return project_id, hub, leaves
+
+
+def test_k_hop_degree_guard_bounds_hub_fan_out(index_conn) -> None:
+    project_id, hub, leaves = _hub(index_conn)
+
+    full = k_hop_expansion(index_conn, project_id, [hub], hops=1)
+    assert len(full) == 7
+
+    capped = k_hop_expansion(index_conn, project_id, [hub], hops=1, max_degree=2)
+    # The guard keeps the lowest neighbour ids, deterministically.
+    assert {hit.node_id for hit in capped} == {hub, *sorted(leaves)[:2]}
+    assert [hit.depth for hit in capped] == [0, 1, 1]
+
+
+def test_k_hop_row_cap_and_validation(index_conn) -> None:
+    project_id, hub, leaves = _hub(index_conn)
+
+    capped = k_hop_expansion(index_conn, project_id, [hub], hops=1, max_rows=3)
+    assert len(capped) == 3
+    assert capped[0].node_id == hub
+    # Shallowest first, so the cap never drops the seed for a deeper leaf.
+    assert [hit.depth for hit in capped] == [0, 1, 1]
+    assert {hit.node_id for hit in capped} <= {hub, *leaves}
+
+    with pytest.raises(ValueError, match="max_rows must be positive"):
+        k_hop_expansion(index_conn, project_id, [hub], max_rows=0)
+    with pytest.raises(ValueError, match="max_degree must be positive"):
+        k_hop_expansion(index_conn, project_id, [hub], max_degree=0)
+
+
+# --- Query vector validation ------------------------------------------------
+
+
+def test_ann_rejects_wrong_dimension_before_postgres(index_conn) -> None:
+    project_id = seed_project(index_conn, uuid4().hex)
+
+    with pytest.raises(ValueError, match="dimension 3, expected 384"):
+        ann_search(index_conn, project_id, [1.0, 0.0, 0.0], model=MODEL)
+    with pytest.raises(ValueError, match="finite"):
+        ann_search(index_conn, project_id, [float("inf")] * 384, model=MODEL)
+
+
+# --- Hybrid fusion switch ---------------------------------------------------
+
+
+def test_hybrid_fetch_rrf_uses_fused_order(index_conn) -> None:
+    project_id = seed_project(index_conn, uuid4().hex)
+    first = seed_node(index_conn, project_id, "first")
+    second = seed_node(index_conn, project_id, "second")
+
+    hits = hybrid_fetch(index_conn, project_id, seed_node_ids=[first, second], fusion="rrf")
+
+    expected = rrf_fuse({"ann": hits.ann, "fts": hits.fts, "graph": hits.graph})
+    assert hits.ranked == tuple(expected)
+    assert hits.node_ids == [hit.node_id for hit in expected]
+    # Seeds come back from k-hop at depth 0, ranked by node id.
+    assert [hit.per_stream_ranks for hit in hits.ranked] == [{"graph": 1}, {"graph": 2}]
+
+    union = hybrid_fetch(index_conn, project_id, seed_node_ids=[first, second])
+    assert union.ranked == ()
+
+    with pytest.raises(ValueError, match="fusion must be"):
+        hybrid_fetch(index_conn, project_id, seed_node_ids=[first], fusion="bogus")  # type: ignore[arg-type]
