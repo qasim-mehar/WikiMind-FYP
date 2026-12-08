@@ -124,7 +124,10 @@ except ModuleNotFoundError as exc:
         raise
 else:
     # ``wikimind ask "<question>"`` is a top-level command, like compile/index.
+    # CRM-1 §d.2 pre-authorises mounting the conversation surface alongside it.
     app.command(name="ask")(qa_cli.ask)
+    app.add_typer(qa_cli.conversations_app, name="conversations")
+    app.command(name="chat")(qa_cli.chat)
 
 try:
     from wikimind.integrity import cli as integrity_cli
