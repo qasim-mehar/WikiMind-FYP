@@ -5,7 +5,8 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "start": "next start"
+    "start": "next start",
+    "test": "node --import ./tests/register-hooks.mjs --test src/lib/conversations.test.ts src/lib/server/store.test.ts"
   },
   "keywords": [],
   "author": "",

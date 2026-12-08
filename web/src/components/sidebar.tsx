@@ -17,7 +17,8 @@ import {
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { useApp } from "./providers";
-import { groupThreads } from "@/lib/group-threads";
+import { conversationListLabel, messagesForConversation } from "@/lib/conversations";
+import { groupConversations } from "@/lib/group-threads";
 
 const NAV = [
   { href: "/", label: "Ask", icon: MessageSquareText },
@@ -30,9 +31,10 @@ export function Sidebar() {
   const pathname = usePathname();
   const router = useRouter();
   const {
-    threads,
-    activeThreadId,
-    setActiveThreadId,
+    conversations,
+    messages,
+    activeConversationId,
+    setActiveConversationId,
     sidebarCollapsed,
     toggleSidebar,
     mobileNavOpen,
@@ -69,20 +71,26 @@ export function Sidebar() {
 
   const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase();
-    if (!needle) return threads;
-    return threads.filter((thread) => thread.question.toLowerCase().includes(needle));
-  }, [threads, query]);
+    if (!needle) return conversations;
+    return conversations.filter((conversation) => {
+      const ownMessages = messagesForConversation(messages, conversation.id);
+      return (
+        conversationListLabel(conversation, ownMessages).toLowerCase().includes(needle) ||
+        ownMessages.some((message) => message.content.toLowerCase().includes(needle))
+      );
+    });
+  }, [conversations, messages, query]);
 
-  const groups = useMemo(() => groupThreads(filtered), [filtered]);
+  const groups = useMemo(() => groupConversations(filtered), [filtered]);
 
-  function openThread(id: string) {
-    setActiveThreadId(id);
+  function openConversation(id: string) {
+    setActiveConversationId(id);
     setMobileNavOpen(false);
     router.push("/");
   }
 
   function startNewQuestion() {
-    setActiveThreadId(null);
+    setActiveConversationId(null);
     setMobileNavOpen(false);
     router.push("/");
   }
@@ -133,7 +141,7 @@ export function Sidebar() {
             onChange={(event) => setQuery(event.target.value)}
             className="field h-9 bg-surface pl-8 pr-10 text-[13px]"
             placeholder="Search"
-            aria-label="Search questions"
+            aria-label="Search conversations"
           />
           <kbd className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 rounded border border-line-strong bg-surface px-1 text-[10px] leading-4 text-faint">
             ⌘K
@@ -167,24 +175,30 @@ export function Sidebar() {
             <div key={group.label} className="mb-3">
               <p className="section-label px-2.5 pb-1">{group.label}</p>
               <div className="space-y-0.5">
-                {group.items.map((thread) => (
-                  <button
-                    key={thread.id}
-                    type="button"
-                    className="history-item"
-                    data-active={thread.id === activeThreadId}
-                    title={thread.question}
-                    onClick={() => openThread(thread.id)}
-                  >
-                    {thread.question}
-                  </button>
-                ))}
+                {group.items.map((conversation) => {
+                  const label = conversationListLabel(
+                    conversation,
+                    messagesForConversation(messages, conversation.id),
+                  );
+                  return (
+                    <button
+                      key={conversation.id}
+                      type="button"
+                      className="history-item"
+                      data-active={conversation.id === activeConversationId}
+                      title={label}
+                      onClick={() => openConversation(conversation.id)}
+                    >
+                      {label}
+                    </button>
+                  );
+                })}
               </div>
             </div>
           ))}
         {!collapsed && groups.length === 0 && (
           <p className="px-2.5 text-[12px] leading-relaxed text-faint">
-            {query ? "No questions match that search." : "Your questions will appear here."}
+            {query ? "No conversations match that search." : "Your conversations will appear here."}
           </p>
         )}
       </div>

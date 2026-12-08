@@ -6,24 +6,52 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
 
+import { seedClaims } from "@/lib/corpus-data";
+import {
+  CONVERSATIONS_V2_BACKUP_KEY,
+  CONVERSATIONS_V2_KEY,
+  THREADS_V1_BACKUP_KEY,
+  THREADS_V1_KEY,
+  appendSequencedMessage,
+  emptyBrief,
+  enrichStoredMessage,
+  parseLegacyThreads,
+  parseStoredV2,
+  resolveInitialStoredState,
+  serializeStoredV2,
+  type StoredMessage,
+} from "@/lib/conversations";
 import { sampleThreads } from "@/lib/sample-threads";
-import type { Thread } from "@/lib/types";
+import type { Conversation, Message } from "@/lib/types";
 
-const THREADS_KEY = "wikimind.threads.v1";
 const SIDEBAR_KEY = "wikimind.sidebar.v1";
 
+const seedClaimById = new Map(seedClaims.map((claim) => [claim.id, claim]));
+function seedLookup(claimId: string) {
+  return seedClaimById.get(claimId);
+}
+
+/** Single in-flight turn, held in the provider so it survives the ask
+ *  workspace unmounting (navigation) while a fetch is outstanding. */
+export type PendingTurn = { conversationId: string | null; question: string };
+
 type AppContextValue = {
-  threads: Thread[];
+  conversations: Conversation[];
+  messages: Message[];
   hydrated: boolean;
-  activeThreadId: string | null;
-  setActiveThreadId: (id: string | null) => void;
-  addThread: (thread: Thread) => void;
-  removeThread: (id: string) => void;
-  clearThreads: () => void;
+  activeConversationId: string | null;
+  setActiveConversationId: (id: string | null) => void;
+  pendingTurn: PendingTurn | null;
+  setPendingTurn: (turn: PendingTurn | null) => void;
+  createConversation: (input?: { id?: string; title?: string; createdAt?: string }) => Conversation;
+  appendMessage: (conversationId: string, message: Message) => Message | null;
+  removeConversation: (id: string) => void;
+  clearConversations: () => void;
   sidebarCollapsed: boolean;
   toggleSidebar: () => void;
   mobileNavOpen: boolean;
@@ -32,40 +60,91 @@ type AppContextValue = {
 
 const AppContext = createContext<AppContextValue | null>(null);
 
-function readThreads(): Thread[] | null {
+function readStorage(key: string): string | null {
   try {
-    const raw = window.localStorage.getItem(THREADS_KEY);
-    if (raw === null) return null;
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as Thread[]) : [];
+    return window.localStorage.getItem(key);
   } catch {
-    return [];
+    return null;
   }
 }
 
-function writeThreads(threads: Thread[]): void {
+/** Copy an unparseable payload to its backup key (once) before any
+ *  overwrite can destroy the only copy. */
+function preserveUnparseable(raw: string | null, backupKey: string): void {
+  if (raw === null) return;
   try {
-    window.localStorage.setItem(THREADS_KEY, JSON.stringify(threads));
+    if (window.localStorage.getItem(backupKey) === null) {
+      window.localStorage.setItem(backupKey, raw);
+    }
+  } catch {
+    // ignore
+  }
+}
+
+function writeStored(conversations: Conversation[], messages: Message[]): void {
+  try {
+    const existing = window.localStorage.getItem(CONVERSATIONS_V2_KEY);
+    if (existing !== null && parseStoredV2(existing).status === "unparseable") {
+      preserveUnparseable(existing, CONVERSATIONS_V2_BACKUP_KEY);
+    }
+    window.localStorage.setItem(CONVERSATIONS_V2_KEY, serializeStoredV2({ conversations, messages }));
   } catch {
     // Storage can be unavailable in private mode; the session still works in memory.
   }
 }
 
+function toWireMessages(stored: StoredMessage[]): Message[] {
+  return stored.map((message) => enrichStoredMessage(message, seedLookup));
+}
+
 export function AppProvider({ children }: { children: ReactNode }) {
-  const [threads, setThreads] = useState<Thread[]>([]);
+  const [conversations, setConversations] = useState<Conversation[]>([]);
+  const [messages, setMessages] = useState<Message[]>([]);
   const [hydrated, setHydrated] = useState(false);
-  const [activeThreadId, setActiveThreadId] = useState<string | null>(null);
+  const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
+  const [pendingTurn, setPendingTurn] = useState<PendingTurn | null>(null);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
+  // Refs mirror state so sequential appends in one event (a user message
+  // immediately followed by its assistant reply) always persist the
+  // cumulative state instead of overwriting each other.
+  const conversationsRef = useRef<Conversation[]>([]);
+  const messagesRef = useRef<Message[]>([]);
+
+  const commit = useCallback((nextConversations: Conversation[], nextMessages: Message[]) => {
+    conversationsRef.current = nextConversations;
+    messagesRef.current = nextMessages;
+    setConversations(nextConversations);
+    setMessages(nextMessages);
+    writeStored(nextConversations, nextMessages);
+  }, []);
+
   useEffect(() => {
-    const stored = readThreads();
-    if (stored === null) {
-      const seeded = sampleThreads();
-      setThreads(seeded);
-      writeThreads(seeded);
-    } else {
-      setThreads(stored);
+    const storedV2Raw = readStorage(CONVERSATIONS_V2_KEY);
+    const legacyV1Raw = readStorage(THREADS_V1_KEY);
+    const resolved = resolveInitialStoredState({
+      storedV2Raw,
+      legacyV1Raw,
+      seedThreads: sampleThreads(),
+    });
+    // Preserve (never silently destroy) any unparseable payloads: they
+    // stay under their keys and gain a one-time backup copy.
+    if (parseStoredV2(storedV2Raw).status === "unparseable") {
+      preserveUnparseable(storedV2Raw, CONVERSATIONS_V2_BACKUP_KEY);
+    }
+    if (parseLegacyThreads(legacyV1Raw).status === "unparseable") {
+      preserveUnparseable(legacyV1Raw, THREADS_V1_BACKUP_KEY);
+    }
+    const wire = toWireMessages(resolved.messages);
+    conversationsRef.current = resolved.conversations;
+    messagesRef.current = wire;
+    setConversations(resolved.conversations);
+    setMessages(wire);
+    if (resolved.shouldPersist) {
+      // Migration/seed writes v2 (backing up a corrupt v2 first, inside
+      // writeStored); the v1 key itself is left untouched.
+      writeStored(resolved.conversations, wire);
     }
     try {
       setSidebarCollapsed(window.localStorage.getItem(SIDEBAR_KEY) === "1");
@@ -75,36 +154,68 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setHydrated(true);
   }, []);
 
-  const persist = useCallback((next: Thread[]) => {
-    setThreads(next);
-    writeThreads(next);
-  }, []);
-
-  const addThread = useCallback(
-    (thread: Thread) => {
-      setThreads((current) => {
-        const next = [thread, ...current.filter((entry) => entry.id !== thread.id)];
-        writeThreads(next);
-        return next;
-      });
-      setActiveThreadId(thread.id);
+  const createConversation = useCallback<AppContextValue["createConversation"]>(
+    (input) => {
+      const existing = input?.id
+        ? conversationsRef.current.find((entry) => entry.id === input.id)
+        : undefined;
+      if (existing) {
+        setActiveConversationId(existing.id);
+        return existing;
+      }
+      const now = input?.createdAt ?? new Date().toISOString();
+      const conversation: Conversation = {
+        id: input?.id ?? crypto.randomUUID(),
+        title: input?.title ?? "",
+        status: "active",
+        summary: null,
+        summaryThroughSeq: 0,
+        brief: emptyBrief(),
+        createdAt: now,
+        updatedAt: now,
+      };
+      commit([conversation, ...conversationsRef.current], messagesRef.current);
+      setActiveConversationId(conversation.id);
+      return conversation;
     },
-    [],
+    [commit],
   );
 
-  const removeThread = useCallback((id: string) => {
-    setThreads((current) => {
-      const next = current.filter((entry) => entry.id !== id);
-      writeThreads(next);
-      return next;
-    });
-    setActiveThreadId((current) => (current === id ? null : current));
-  }, []);
+  // Seq is assigned here from the live ref (never by a possibly-stale
+  // caller closure). Returns the sequenced message, or null when the
+  // conversation no longer exists / the id is a duplicate — callers must
+  // surface that instead of silently dropping a turn.
+  // Note: storage is a single whole-blob write per tab (the pre-existing
+  // local model); simultaneous tabs last-write-wins on reload.
+  const appendMessage = useCallback(
+    (conversationId: string, message: Message) => {
+      if (!conversationsRef.current.some((entry) => entry.id === conversationId)) return null;
+      const result = appendSequencedMessage(messagesRef.current, conversationId, message);
+      if (result.appended === null) return null;
+      const nextConversations = conversationsRef.current.map((entry) =>
+        entry.id === conversationId ? { ...entry, updatedAt: message.createdAt } : entry,
+      );
+      commit(nextConversations, result.messages);
+      return result.appended;
+    },
+    [commit],
+  );
 
-  const clearThreads = useCallback(() => {
-    persist([]);
-    setActiveThreadId(null);
-  }, [persist]);
+  const removeConversation = useCallback(
+    (id: string) => {
+      commit(
+        conversationsRef.current.filter((entry) => entry.id !== id),
+        messagesRef.current.filter((entry) => entry.conversationId !== id),
+      );
+      setActiveConversationId((current) => (current === id ? null : current));
+    },
+    [commit],
+  );
+
+  const clearConversations = useCallback(() => {
+    commit([], []);
+    setActiveConversationId(null);
+  }, [commit]);
 
   const toggleSidebar = useCallback(() => {
     setSidebarCollapsed((current) => {
@@ -120,25 +231,32 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<AppContextValue>(
     () => ({
-      threads,
+      conversations,
+      messages,
       hydrated,
-      activeThreadId,
-      setActiveThreadId,
-      addThread,
-      removeThread,
-      clearThreads,
+      activeConversationId,
+      setActiveConversationId,
+      pendingTurn,
+      setPendingTurn,
+      createConversation,
+      appendMessage,
+      removeConversation,
+      clearConversations,
       sidebarCollapsed,
       toggleSidebar,
       mobileNavOpen,
       setMobileNavOpen,
     }),
     [
-      threads,
+      conversations,
+      messages,
       hydrated,
-      activeThreadId,
-      addThread,
-      removeThread,
-      clearThreads,
+      activeConversationId,
+      pendingTurn,
+      createConversation,
+      appendMessage,
+      removeConversation,
+      clearConversations,
       sidebarCollapsed,
       toggleSidebar,
       mobileNavOpen,
