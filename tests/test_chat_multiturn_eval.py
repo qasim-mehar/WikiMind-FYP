@@ -1225,17 +1225,18 @@ class _ScriptedDrafter:
             )
 
     def _assert_claim_hygiene(self, turn: dict, tier: str, present_refs: set[str]) -> None:
-        forbidden_refs = {
-            self.state.ref_by_key[key]
-            for key in effective_forbidden(self.state.fixture, turn)
-            if key in self.state.ref_by_key
-        }
+        # NOTE: fixture-forbidden claims MAY be present in the retrieved
+        # claims pool (retrieval routinely surfaces off-topic claims, and
+        # §b.4 carry-over reserves prior-turn citations as candidates).
+        # The hard gate for them is citation-level, in the scorer
+        # (forbidden_citations), plus context-segment isolation above.
+        # Archived claims, by contrast, must NEVER reach the prompt
+        # (read-time status re-check invariant).
         archived_refs = {
             self.state.ref_by_key[key]
             for key in self.state.archived_keys
             if key in self.state.ref_by_key
         }
-        assert not (present_refs & forbidden_refs), "forbidden claim reached the prompt"
         assert not (present_refs & archived_refs), "archived claim reached the prompt"
         if self.state.distractor_ref:
             assert self.state.distractor_ref not in present_refs, "distractor claim reached prompt"
@@ -1393,6 +1394,13 @@ def _seed_fixture(seed_conn, fixture: dict) -> _ScriptState:
         seed_embedding(seed_conn, project_id, nversion, EMBED_MODEL, basis_vector(0))
         edge = seed_edge(seed_conn, project_id, concept, citation)
         claim_id = _seed_claim(seed_conn, project_id, document_id, citation, claim)
+        # Provenance rows (db check invariant): the citation node's claim
+        # channels belong to this document, and the concept derives from it.
+        for node_id in (citation, concept):
+            seed_conn.execute(
+                "INSERT INTO node_sources (project_id, node_id, document_id) VALUES (%s, %s, %s)",
+                (project_id, node_id, document_id),
+            )
         seed_conn.execute(
             "INSERT INTO edge_sources (project_id, edge_id, claim_id) VALUES (%s, %s, %s)",
             (project_id, edge, claim_id),
@@ -1430,6 +1438,11 @@ def _seed_fixture(seed_conn, fixture: dict) -> _ScriptState:
         d_citation,
         {"text": "Orbital mechanics of Mars (distractor claim; never allowed)."},
     )
+    for node_id in (d_citation, d_concept):
+        seed_conn.execute(
+            "INSERT INTO node_sources (project_id, node_id, document_id) VALUES (%s, %s, %s)",
+            (project_id, node_id, distractor_doc),
+        )
     seed_conn.execute(
         "INSERT INTO edge_sources (project_id, edge_id, claim_id) VALUES (%s, %s, %s)",
         (project_id, d_edge, d_claim),
