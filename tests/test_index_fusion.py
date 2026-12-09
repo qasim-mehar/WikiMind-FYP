@@ -112,6 +112,7 @@ def test_rrf_fuse_ties_break_by_best_rank_then_node_id() -> None:
 
 
 def test_rrf_fuse_rejects_bad_parameters() -> None:
+    assert rrf_fuse({}) == []
     with pytest.raises(ValueError, match="k must be positive"):
         rrf_fuse({"a": [_node(1)]}, k=0)
     with pytest.raises(ValueError, match="unknown streams"):
@@ -170,10 +171,22 @@ def test_status_filter_excludes_archived_by_default(index_conn) -> None:
     all_fts = fulltext_search(index_conn, project_id, "ferret", exclude_statuses=())
     assert {hit.node_id for hit in all_fts} == {active, archived, retracted}
 
+    # The filter propagates through hybrid_fetch to every substrate.
+    hybrid = hybrid_fetch(index_conn, project_id, query_vector=basis_vector(0), model=MODEL)
+    assert {hit.node_id for hit in hybrid.graph} == {active}
+    hybrid_all = hybrid_fetch(
+        index_conn, project_id, query_vector=basis_vector(0), model=MODEL, exclude_statuses=()
+    )
+    assert {hit.node_id for hit in hybrid_all.graph} == {active, archived, retracted}
+
     with pytest.raises(ValueError, match="unknown node statuses"):
         ann_search(
             index_conn, project_id, basis_vector(0), model=MODEL, exclude_statuses=("bogus",)
         )
+    with pytest.raises(TypeError, match="not a string"):
+        ann_search(
+            index_conn, project_id, basis_vector(0), model=MODEL, exclude_statuses="archived"
+        )  # type: ignore[arg-type]
 
 
 def test_graph_expansion_status_filter_and_opt_out(index_conn) -> None:
@@ -194,6 +207,13 @@ def test_graph_expansion_status_filter_and_opt_out(index_conn) -> None:
         active: "active",
     }
     assert all(isinstance(hit, GraphHit) for hit in unfiltered)
+
+    # Excluded nodes are filtered from the output, not from the traversal: an
+    # archived bridge still connects a seed to a node two hops away.
+    far = seed_node(index_conn, project_id, "far")
+    seed_edge(index_conn, project_id, archived, far)
+    bridged = k_hop_expansion(index_conn, project_id, [seed], hops=2)
+    assert {hit.node_id: hit.depth for hit in bridged} == {seed: 0, active: 1, far: 2}
 
 
 # --- Project scoping defense ------------------------------------------------
@@ -257,6 +277,10 @@ def test_k_hop_row_cap_and_validation(index_conn) -> None:
     assert [hit.depth for hit in capped] == [0, 1, 1]
     assert {hit.node_id for hit in capped} <= {hub, *leaves}
 
+    # Combined caps: parameter order stays aligned, degree applies first.
+    combined = k_hop_expansion(index_conn, project_id, [hub], hops=1, max_rows=10, max_degree=3)
+    assert len(combined) == 4
+
     with pytest.raises(ValueError, match="max_rows must be positive"):
         k_hop_expansion(index_conn, project_id, [hub], max_rows=0)
     with pytest.raises(ValueError, match="max_degree must be positive"):
@@ -282,15 +306,28 @@ def test_hybrid_fetch_rrf_uses_fused_order(index_conn) -> None:
     project_id = seed_project(index_conn, uuid4().hex)
     first = seed_node(index_conn, project_id, "first")
     second = seed_node(index_conn, project_id, "second")
+    vector_node = seed_node(index_conn, project_id, "vector")
+    version = seed_node_version(index_conn, project_id, vector_node, "vector page")
+    seed_embedding(index_conn, project_id, version, MODEL, basis_vector(0))
 
-    hits = hybrid_fetch(index_conn, project_id, seed_node_ids=[first, second], fusion="rrf")
+    hits = hybrid_fetch(
+        index_conn,
+        project_id,
+        query_vector=basis_vector(0),
+        seed_node_ids=[first, second],
+        fusion="rrf",
+        model=MODEL,
+    )
 
     expected = rrf_fuse({"ann": hits.ann, "fts": hits.fts, "graph": hits.graph})
     assert hits.ranked == tuple(expected)
     assert hits.node_ids == [hit.node_id for hit in expected]
-    # Seeds come back from k-hop at depth 0, ranked by node id.
-    assert [hit.per_stream_ranks for hit in hits.ranked] == [{"graph": 1}, {"graph": 2}]
-    assert [hit.score for hit in hits.ranked] == pytest.approx([1 / 61, 1 / 62])
+    # The ANN hit is also a graph seed: both streams accumulate on one hit.
+    vector_hit = next(hit for hit in hits.ranked if hit.node_id == vector_node)
+    assert vector_hit.per_stream_ranks["ann"] == 1
+    assert set(vector_hit.per_stream_ranks) == {"ann", "graph"}
+    graph_rank = vector_hit.per_stream_ranks["graph"]
+    assert vector_hit.score == pytest.approx(1 / 61 + 1 / (60 + graph_rank))
 
     union = hybrid_fetch(index_conn, project_id, seed_node_ids=[first, second])
     assert union.ranked == ()

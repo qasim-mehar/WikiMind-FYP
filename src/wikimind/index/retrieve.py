@@ -12,8 +12,8 @@ Hits carry the node's ``status`` and, by default, ``archived``/``retracted``
 nodes are excluded from results (``exclude_statuses``); passing an empty
 sequence restores the unfiltered behavior. This filter is a deliberate default
 change from the unfiltered substrates of earlier lanes: tombstoned nodes no
-longer consume retrieval slots (and no longer bridge a neighborhood as graph
-hits). :func:`k_hop_expansion` also takes optional ``max_rows`` /
+longer consume retrieval slots, though graph traversal still bridges through
+them. :func:`k_hop_expansion` also takes optional ``max_rows`` /
 ``max_degree`` caps, both unbounded by default.
 """
 
@@ -58,6 +58,8 @@ def _hit_status(hit: object) -> str | None:
 def _validate_status_filter(exclude_statuses: Sequence[str]) -> list[str]:
     """Return the status filter as a list, rejecting names outside the domain."""
 
+    if isinstance(exclude_statuses, str):
+        raise TypeError("exclude_statuses must be a sequence of status names, not a string")
     unknown = sorted(set(exclude_statuses) - set(NODE_STATUSES))
     if unknown:
         raise ValueError(f"unknown node statuses: {', '.join(unknown)}")
@@ -120,7 +122,7 @@ class RankedHit:
 
 @dataclass(frozen=True, slots=True)
 class HybridHits:
-    """The three substrate result lists plus their union, keyed by node id.
+    """The three substrate result lists plus the combined node order.
 
     ``node_ids`` keeps first-seen order across ``ann``, then ``fts``, then
     ``graph`` under the default union policy. With ``fusion="rrf"`` it is the
@@ -165,7 +167,10 @@ def rrf_fuse(
     if unknown:
         raise ValueError(f"weights name unknown streams: {', '.join(unknown)}")
     for name, weight in resolved_weights.items():
-        value = float(weight)
+        try:
+            value = float(weight)
+        except (TypeError, ValueError) as exc:
+            raise ValueError(f"weight for stream {name!r} must be a number") from exc
         if not math.isfinite(value) or value < 0:
             raise ValueError(f"weight for stream {name!r} must be finite and non-negative")
 
@@ -465,7 +470,8 @@ def hybrid_fetch(
     :func:`rrf_fuse` (``rrf_k``, optional ``rrf_weights`` keyed by stream
     name) and exposes the result in ``HybridHits.ranked``; ``node_ids`` is
     then the fused order. A node found by several streams accumulates
-    contributions from each.
+    contributions from each. ``rrf_k``/``rrf_weights`` apply only to the RRF
+    path and are ignored under union.
 
     ``exclude_node_types`` filters the ANN/FTS seed searches only (before
     their LIMIT); k-hop traversal is unaffected. ``exclude_statuses`` applies

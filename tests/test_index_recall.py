@@ -16,12 +16,12 @@ combination policies is meaningful. One observed run::
 
     mean recall@k over 15 golden questions
     union    k=1 0.0000  k=3 0.1333  k=5 0.2667  k=10 0.6167
-    rrf      k=1 0.3333  k=3 0.6167  k=5 0.7500  k=10 0.9833
+    rrf      k=1 0.3333  k=3 0.62-0.68  k=5 0.75-0.77  k=10 0.97-0.98
     maxnorm  k=1 0.9500  k=3 0.9667  k=5 0.9667  k=10 0.9667
 
-Exact values can shift a little between runs because equal-rank FTS ties break
-on random node version ids; the RRF-over-union gap was stable across runs and
-is the only comparison asserted. The table is also recorded in
+RRF values are ranges over observed runs (union and maxnorm were stable) because
+equal-rank FTS ties break on random node version ids; the RRF-over-union gap was
+stable across runs and is the only comparison asserted. The table is also recorded in
 ``docs/index/fusion.md``.
 """
 
