@@ -9,11 +9,13 @@ import os
 from pathlib import Path
 from typing import Annotated
 
+import psycopg
 import typer
 from psycopg.rows import dict_row
 
 from wikimind.config import get_settings, redact
 from wikimind.db.connection import connect
+from wikimind.db.locks import with_writer_lock
 from wikimind.integrity.costs import build_meter
 from wikimind.llm.errors import WikiMindLLMError
 from wikimind.llm.gemini import GeminiClient
@@ -67,6 +69,10 @@ def run_compile_command(
 
     try:
         conn = _connect(dsn)
+    except typer.Exit:
+        # _connect already printed the error and chose the exit code; a broad
+        # handler here would print it a second time.
+        raise
     except Exception as exc:  # noqa: BLE001
         typer.echo(f"error: {redact(exc)}", err=True)
         return 2
@@ -90,6 +96,8 @@ def run_compile_command(
     except (WikiMindLLMError, CompileError) as exc:
         typer.echo(f"error: {redact(str(exc))}", err=True)
         return 2 if isinstance(exc, CompileError) else 1
+    except typer.Exit:
+        raise
     except Exception as exc:  # noqa: BLE001
         typer.echo(f"error: {redact(exc)}", err=True)
         return 1
@@ -118,6 +126,11 @@ def run_compile_command(
         f"graph delta: nodes +{stats.nodes_created}, edges +{stats.edges_created}, "
         f"node versions +{stats.node_versions}"
     )
+    if stats.recovered_runs or stats.recovered_jobs:
+        typer.echo(
+            f"recovered: {stats.recovered_runs or 0} stale run(s) failed, "
+            f"{stats.recovered_jobs or 0} stale job(s) crashed"
+        )
     typer.echo(f"run shadow cost: ${result.run_cost_usd:.12f}")
     return 0
 
@@ -232,9 +245,17 @@ def document_add(
             except (ParseError, OSError) as exc:
                 typer.echo(f"parse error: {redact(exc)}", err=True)
                 raise typer.Exit(1) from exc
-            document_id, created = register_document(
-                conn, resolved_project.id, parsed, source_uri=str(file.resolve())
-            )
+            try:
+                with with_writer_lock(resolved_project.id, conn):
+                    document_id, created = register_document(
+                        conn, resolved_project.id, parsed, source_uri=str(file.resolve())
+                    )
+            except CompileError as exc:
+                typer.echo(f"error: {redact(str(exc))}", err=True)
+                raise typer.Exit(2) from exc
+            except psycopg.Error as exc:
+                typer.echo(f"error: {redact(exc)}", err=True)
+                raise typer.Exit(1) from exc
             state = "registered" if created else "already registered"
             typer.echo(
                 f"{state}: {parsed.source_filename} sha={parsed.source_sha256[:12]} "
