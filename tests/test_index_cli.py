@@ -93,8 +93,11 @@ def test_index_cli_ambiguous_name_exits_two(index_conn, test_dsn, monkeypatch) -
     assert "ambiguous" in plain(result.output)
 
 
-def test_index_cli_without_dsn_exits_two(monkeypatch) -> None:
+def test_index_cli_without_dsn_exits_two(monkeypatch, tmp_path) -> None:
     monkeypatch.setattr(index_cli, "_build_embedder", _fake_embedder)
+    # Isolate from a developer's local .env: an empty WIKIMIND_DB counts as
+    # unset, so the .env value would otherwise be loaded and a connection tried.
+    monkeypatch.setenv("WIKIMIND_ENV_FILE", str(tmp_path / "missing.env"))
 
     result = runner.invoke(root_app, ["index", "whatever"], env={"WIKIMIND_DB": ""})
 
