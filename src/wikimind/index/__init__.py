@@ -16,26 +16,42 @@ from .indexer import (
     resolve_project,
 )
 from .retrieve import (
+    DEFAULT_EXCLUDED_STATUSES,
+    DEFAULT_RRF_K,
+    NODE_STATUSES,
     AnnHit,
     FtsHit,
+    FusionMode,
     GraphHit,
     HybridHits,
+    RankedHit,
     ann_search,
     fulltext_search,
     hybrid_fetch,
     k_hop_expansion,
+    rrf_fuse,
 )
-from .store import format_vector, insert_embeddings, stored_version_ids
+from .store import (
+    format_vector,
+    insert_embeddings,
+    stored_version_ids,
+    validate_query_vector,
+)
 
 __all__ = [
     "DEFAULT_BATCH_SIZE",
+    "DEFAULT_EXCLUDED_STATUSES",
+    "DEFAULT_RRF_K",
     "INDEX_CALL_SITE",
+    "NODE_STATUSES",
     "AnnHit",
     "FtsHit",
+    "FusionMode",
     "GraphHit",
     "HybridHits",
     "IndexResult",
     "ProjectRef",
+    "RankedHit",
     "ann_search",
     "embedder_model_label",
     "format_vector",
@@ -45,5 +61,7 @@ __all__ = [
     "insert_embeddings",
     "k_hop_expansion",
     "resolve_project",
+    "rrf_fuse",
     "stored_version_ids",
+    "validate_query_vector",
 ]
