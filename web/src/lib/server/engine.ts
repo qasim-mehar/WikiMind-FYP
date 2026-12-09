@@ -31,9 +31,13 @@ export function engineMode(): "engine" | "demo" {
 
 export class EngineError extends Error {}
 
-async function engineJson<T>(path: string, init?: RequestInit): Promise<T> {
+async function engineJson<T>(
+  path: string,
+  init?: RequestInit,
+  timeoutMs = 10_000,
+): Promise<T> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 10_000);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const response = await fetch(`${engineUrl()}${path}`, {
       ...init,
@@ -50,6 +54,13 @@ async function engineJson<T>(path: string, init?: RequestInit): Promise<T> {
     return data as T;
   } catch (error) {
     if (error instanceof EngineError) throw error;
+    if (controller.signal.aborted) {
+      throw new EngineError(
+        `The local engine at ${engineUrl()} did not respond within ${Math.round(
+          timeoutMs / 1000,
+        )}s. An answer may still be running; retry the question.`,
+      );
+    }
     throw new EngineError(
       `The local engine is unreachable at ${engineUrl()}. Start it with: python -m wikimind.webapp`,
     );
@@ -115,15 +126,25 @@ export async function askEngine(
     conversationId && conversationId.length > 0
       ? conversationId
       : (
-          await engineJson<EngineConversation>("/conversations", {
-            method: "POST",
-            body: JSON.stringify({ title: question.slice(0, 200) }),
-          })
+          await engineJson<EngineConversation>(
+            "/conversations",
+            {
+              method: "POST",
+              body: JSON.stringify({ title: question.slice(0, 200) }),
+            },
+            30_000,
+          )
         ).id;
-  const turn = await engineJson<EngineTurn>(`/conversations/${id}/messages`, {
-    method: "POST",
-    body: JSON.stringify({ content: question }),
-  });
+  // A real answer runs retrieval + compose + verification; 10s is far too
+  // short and was surfacing as a bogus "engine unreachable" error.
+  const turn = await engineJson<EngineTurn>(
+    `/conversations/${id}/messages`,
+    {
+      method: "POST",
+      body: JSON.stringify({ content: question }),
+    },
+    240_000,
+  );
   return {
     question,
     answer: turn.answer,
