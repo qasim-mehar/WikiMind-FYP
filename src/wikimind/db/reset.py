@@ -7,11 +7,18 @@ from pathlib import Path
 import psycopg
 from psycopg import sql
 
+from wikimind.config import PROTECTED_CORPUS_DATABASES
 from wikimind.db.connection import connect, database_name, resolve_dsn, with_dbname
 from wikimind.db.migrations import MigrationError, run_migrations
 
 TEMPLATE_DATABASE = "wikimind_template"
-PROTECTED_DATABASES = ("postgres", TEMPLATE_DATABASE)
+# ``postgres``/the template are infrastructure; the corpus is the compiled
+# knowledge base pinned by Ruling 15.  Membership is checked on the parsed
+# database name, never on a substring of the DSN.
+PROTECTED_DATABASES = (
+    frozenset({"postgres", TEMPLATE_DATABASE, "template0", "template1"})
+    | PROTECTED_CORPUS_DATABASES
+)
 
 
 def template_exists(conn: psycopg.Connection) -> bool:
@@ -40,6 +47,8 @@ def reset_database(
 
     resolved = resolve_dsn(dsn)
     target = database_name(resolved)
+    if not target:
+        raise MigrationError("refusing to reset: the DSN does not name a database")
     if target in PROTECTED_DATABASES:
         raise MigrationError(f"refusing to reset protected database {target!r}")
 

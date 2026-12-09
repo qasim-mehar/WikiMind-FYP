@@ -55,8 +55,35 @@ def test_cap_is_configurable_via_existing_env_mechanism(monkeypatch: pytest.Monk
 def test_cap_is_configurable_via_dotenv(monkeypatch: pytest.MonkeyPatch, tmp_path: Any) -> None:
     monkeypatch.chdir(tmp_path)
     (tmp_path / ".env").write_text(f"{MAX_OUTPUT_TOKENS_ENV}=77\n", encoding="utf-8")
-    monkeypatch.delenv(MAX_OUTPUT_TOKENS_ENV, raising=False)
+    monkeypatch.setenv(MAX_OUTPUT_TOKENS_ENV, "")
+    # The entry layer loads .env once; construction then reads os.environ.
+    from wikimind.llm.secrets import load_dotenv
+
+    assert load_dotenv(tmp_path / ".env") is True
     assert normalize_output_cap(None) == 77
+
+
+def test_client_construction_does_not_reload_dotenv(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Any
+) -> None:
+    # Regression: reloading .env here resurrected keys deleted by a test or
+    # caller (trap 1 in the P6 work card).
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / ".env").write_text(f"{MAX_OUTPUT_TOKENS_ENV}=77\n", encoding="utf-8")
+    monkeypatch.delenv(MAX_OUTPUT_TOKENS_ENV, raising=False)
+    assert normalize_output_cap(None) == DEFAULT_MAX_OUTPUT_TOKENS
+
+
+def test_dotenv_comment_tail_does_not_break_the_cap(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Any
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / ".env").write_text(f"{MAX_OUTPUT_TOKENS_ENV}=8192 # cap\n", encoding="utf-8")
+    monkeypatch.setenv(MAX_OUTPUT_TOKENS_ENV, "")
+    from wikimind.llm.secrets import load_dotenv
+
+    assert load_dotenv(tmp_path / ".env") is True
+    assert normalize_output_cap(None) == 8192
 
 
 def test_invalid_caps_are_rejected(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -4,12 +4,25 @@ import shutil
 from pathlib import Path
 
 import psycopg
+import pytest
 from typer.testing import CliRunner
 
 from wikimind.cli import app
 
 runner = CliRunner()
 MIGRATIONS = Path(__file__).resolve().parents[1] / "migrations"
+
+# Unreachable on purpose: refusal must happen before any connection attempt.
+CORPUS_URL_DSN = "postgresql://user:secret@127.0.0.1:1/wikimind_live_l3?connect_timeout=1"
+CORPUS_KV_DSN = "host=127.0.0.1 port=1 dbname=wikimind_live_l3 connect_timeout=1"
+
+
+@pytest.fixture
+def clean_secret_env(monkeypatch):
+    """Keep ambient secrets from mangling expected names in redacted output."""
+
+    for name in ("WIKIMIND_DB", "PGPASSWORD", "WIKIMIND_ENV_FILE", "WIKIMIND_COST_DB_MIRROR"):
+        monkeypatch.delenv(name, raising=False)
 
 
 def test_root_cli_mounts_db() -> None:
@@ -53,6 +66,45 @@ def test_reset_rebuilds_schema(empty_db_dsn: str) -> None:
     assert result.exit_code == 0
     assert "database reset complete" in result.output
     assert runner.invoke(app, ["db", "check", "--dsn", empty_db_dsn]).exit_code == 0
+
+
+@pytest.mark.parametrize("dsn", [CORPUS_URL_DSN, CORPUS_KV_DSN])
+def test_reset_refuses_protected_corpus_by_parsed_name(dsn: str, clean_secret_env) -> None:
+    result = runner.invoke(app, ["db", "reset", "--confirm", "--dsn", dsn])
+    assert result.exit_code == 2, result.output
+    assert "refusing to reset protected database 'wikimind_live_l3'" in result.output
+    assert "database reset complete" not in result.output
+
+
+@pytest.mark.parametrize(
+    ("dsn", "name"),
+    [
+        ("postgresql://user@127.0.0.1:1/postgres", "postgres"),
+        ("postgresql://user@127.0.0.1:1/wikimind_template", "wikimind_template"),
+        ("postgresql://user@127.0.0.1:1/template1", "template1"),
+    ],
+)
+def test_reset_refuses_infrastructure_databases(dsn: str, name: str, clean_secret_env) -> None:
+    result = runner.invoke(app, ["db", "reset", "--confirm", "--dsn", dsn])
+    assert result.exit_code == 2, result.output
+    assert f"refusing to reset protected database {name!r}" in result.output
+
+
+def test_reset_refuses_dsn_without_database_name(clean_secret_env) -> None:
+    result = runner.invoke(
+        app, ["db", "reset", "--confirm", "--dsn", "postgresql://user@127.0.0.1:1"]
+    )
+    assert result.exit_code == 2, result.output
+    assert "does not name a database" in result.output
+
+
+def test_reset_does_not_refuse_a_safe_name_mentioned_elsewhere(clean_secret_env) -> None:
+    dsn = (
+        "postgresql://user@127.0.0.1:1/wikimind_l0"
+        "?application_name=wikimind_live_l3&connect_timeout=1"
+    )
+    result = runner.invoke(app, ["db", "reset", "--confirm", "--dsn", dsn])
+    assert "refusing to reset protected database" not in result.output
 
 
 def test_check_connection_failure_exits_two() -> None:
