@@ -30,8 +30,11 @@ from wikimind.chat.errors import (
     ConversationNotFoundError,
     EmptyMessageError,
 )
+from wikimind.chat.promote import apply_proposal
+from wikimind.chat.promote import decide_proposal as decide_chat_proposal
 from wikimind.chat.store import (
     MAX_USER_TEXT_CHARS,
+    ChatProposal,
     Conversation,
     Message,
     SqlConversationStore,
@@ -601,6 +604,252 @@ def conversations_show(
         conn.close()
         # _fail raised above; conversation/messages bound on the success path.
     _print_conversation_show(conversation, messages)  # type: ignore[possibly-undefined]
+
+
+# --- CRM-1 proposal review surface (§f.4) --------------------------------------
+#
+# Mounted under ``conversations`` because the root mount list is frozen:
+# ``wikimind conversations proposals <command>``.  Applying is the same
+# writer-lock transaction as the library (``chat.promote.apply_proposal``);
+# nothing here re-implements a revalidation rule.
+
+proposals_app = typer.Typer(
+    help="Review, apply or reject chat proposals (G1 summary / G2 synthesis).",
+    no_args_is_help=True,
+)
+
+
+def _parse_proposal_id(raw: str) -> UUID:
+    try:
+        return UUID(raw)
+    except (ValueError, TypeError, AttributeError):
+        _fail(f"invalid proposal id: {raw!r}", 2)
+    raise AssertionError("unreachable")  # pragma: no cover - _fail always raises
+
+
+def _proposal_detail(proposal: ChatProposal) -> str:
+    payload = proposal.payload if isinstance(proposal.payload, dict) else {}
+    if proposal.kind == "summary":
+        return f"through seq {payload.get('summary_through_seq')}"
+    return _truncate_title(_collapse_whitespace(str(payload.get("title") or "")))
+
+
+def _proposal_wire(proposal: ChatProposal) -> dict:
+    """Same shape as the webapp ProposalView (contract §d.1 / §e)."""
+
+    return {
+        "id": str(proposal.id),
+        "conversation_id": str(proposal.conversation_id),
+        "kind": proposal.kind,
+        "status": proposal.status,
+        "payload": dict(proposal.payload) if isinstance(proposal.payload, dict) else {},
+        "applied_node_id": (
+            str(proposal.applied_node_id) if proposal.applied_node_id is not None else None
+        ),
+        "created_at": _format_ts(proposal.created_at),
+        "decided_at": _format_ts(proposal.decided_at) if proposal.decided_at else None,
+    }
+
+
+def _print_proposal(proposal: ChatProposal) -> None:
+    typer.echo(f"id:            {proposal.id}")
+    typer.echo(f"conversation:  {proposal.conversation_id}")
+    typer.echo(f"kind:          {proposal.kind}")
+    typer.echo(f"status:        {proposal.status}")
+    typer.echo(f"created_at:    {_format_ts(proposal.created_at)}")
+    typer.echo(f"decided_at:    {_format_ts(proposal.decided_at) if proposal.decided_at else '-'}")
+    typer.echo(f"applied_node:  {proposal.applied_node_id if proposal.applied_node_id else '-'}")
+    typer.echo("payload:")
+    payload = proposal.payload if isinstance(proposal.payload, dict) else {}
+    for key in sorted(payload):
+        typer.echo(f"  {key}: {payload[key]}")
+
+
+@proposals_app.command("list")
+def proposals_list(
+    conversation_id: Annotated[str, typer.Argument(help="Conversation UUID.")],
+    show_all: Annotated[
+        bool,
+        typer.Option("--all", help="Include applied, rejected and superseded proposals."),
+    ] = False,
+    as_json: Annotated[bool, typer.Option("--json", help="Emit the proposals as JSON.")] = False,
+    project: ProjectOption = None,
+    dsn: DsnOption = None,
+    costs_path: CostsPathOption = None,
+) -> None:
+    """List a conversation's proposals (pending only unless ``--all``)."""
+
+    _ = costs_path  # accepted for uniformity (§d.2); listing makes no model calls
+    load_dotenv()
+    conversation_uuid = _parse_conversation_id(conversation_id)
+    conn = _connect_or_fail(dsn)
+    try:
+        project_row = _resolved_project(conn, project)
+        store = SqlConversationStore(conn)
+        conversation = store.get_conversation(project_row.id, conversation_uuid)
+        if conversation is None:
+            _fail(f"conversation not found: {conversation_uuid}", 2)
+        proposals = store.list_proposals(
+            project_row.id, conversation_uuid, status=None if show_all else "pending"
+        )
+    except typer.Exit:
+        raise
+    except (ConversationNotFoundError, EmptyMessageError, ChatStoreError) as exc:
+        _fail(exc, 2)
+        return
+    except (QAError, WikiMindLLMError, PsycopgError) as exc:
+        _fail(exc, 1)
+        return
+    except Exception as exc:  # noqa: BLE001
+        _fail(exc, 1)
+        return
+    finally:
+        conn.close()
+    if as_json:
+        typer.echo(json.dumps({"proposals": [_proposal_wire(p) for p in proposals]}))
+        return
+    for proposal in proposals:
+        typer.echo(
+            f"{proposal.id}  {proposal.kind}  {proposal.status}  "
+            f"{_format_ts(proposal.created_at)}  {_proposal_detail(proposal)}"
+        )
+
+
+@proposals_app.command("show")
+def proposals_show(
+    proposal_id: Annotated[str, typer.Argument(help="Proposal UUID.")],
+    as_json: Annotated[bool, typer.Option("--json", help="Emit the proposal as JSON.")] = False,
+    project: ProjectOption = None,
+    dsn: DsnOption = None,
+    costs_path: CostsPathOption = None,
+) -> None:
+    """Show one proposal: kind, payload, status and timestamps."""
+
+    _ = costs_path  # accepted for uniformity (§d.2); showing makes no model calls
+    load_dotenv()
+    proposal_uuid = _parse_proposal_id(proposal_id)
+    conn = _connect_or_fail(dsn)
+    try:
+        project_row = _resolved_project(conn, project)
+        store = SqlConversationStore(conn)
+        proposal = store.get_proposal(project_row.id, proposal_uuid)
+        if proposal is None:
+            _fail(f"proposal not found: {proposal_uuid}", 2)
+    except typer.Exit:
+        raise
+    except (ConversationNotFoundError, EmptyMessageError, ChatStoreError) as exc:
+        _fail(exc, 2)
+        return
+    except (QAError, WikiMindLLMError, PsycopgError) as exc:
+        _fail(exc, 1)
+        return
+    except Exception as exc:  # noqa: BLE001
+        _fail(exc, 1)
+        return
+    finally:
+        conn.close()
+    if as_json:
+        typer.echo(json.dumps(_proposal_wire(proposal)))  # type: ignore[possibly-undefined]
+    else:
+        _print_proposal(proposal)  # type: ignore[possibly-undefined]
+
+
+@proposals_app.command("apply")
+def proposals_apply(
+    proposal_id: Annotated[str, typer.Argument(help="Proposal UUID to apply.")],
+    project: ProjectOption = None,
+    dsn: DsnOption = None,
+    costs_path: CostsPathOption = None,
+) -> None:
+    """Apply a pending proposal (revalidated under the writer lock)."""
+
+    _ = costs_path  # accepted for uniformity (§d.2); applying makes no model calls
+    load_dotenv()
+    proposal_uuid = _parse_proposal_id(proposal_id)
+    conn = _connect_or_fail(dsn)
+    try:
+        project_row = _resolved_project(conn, project)
+        store = SqlConversationStore(conn)
+        decided = apply_proposal(store, project_row.id, proposal_uuid)
+        # The apply is committed; these are display reads only, so a failure
+        # here must not turn a successful decision into a failed command.
+        try:
+            conversation = store.get_conversation(project_row.id, decided.conversation_id)
+        except Exception:  # noqa: BLE001 - post-commit display is best-effort
+            conversation = None
+        try:
+            node = conn.execute(
+                "SELECT slug, node_type FROM nodes WHERE id = %s AND project_id = %s",
+                (decided.applied_node_id, project_row.id),
+            ).fetchone()
+        except Exception:  # noqa: BLE001 - post-commit display is best-effort
+            node = None
+    except typer.Exit:
+        raise
+    except (ConversationNotFoundError, EmptyMessageError, ChatStoreError) as exc:
+        _fail(exc, 2)
+        return
+    except (QAError, WikiMindLLMError, PsycopgError) as exc:
+        _fail(exc, 1)
+        return
+    except Exception as exc:  # noqa: BLE001
+        _fail(exc, 1)
+        return
+    finally:
+        conn.close()
+    typer.echo(f"applied: {decided.id}")
+    typer.echo(f"kind:    {decided.kind}")
+    if node is not None:
+        typer.echo(f"node:    {decided.applied_node_id} ({_row_value(node, 'slug', 0)})")
+    else:  # pragma: no cover - apply validated the node in its transaction
+        typer.echo(f"node:    {decided.applied_node_id}")
+    if decided.kind == "summary" and conversation is not None:
+        typer.echo(f"summary_through_seq: {conversation.summary_through_seq}")
+        typer.echo(f"summary: {conversation.summary or ''}")
+    elif isinstance(decided.payload, dict):
+        typer.echo(f"title:   {decided.payload.get('title') or ''}")
+
+
+@proposals_app.command("reject")
+def proposals_reject(
+    proposal_id: Annotated[str, typer.Argument(help="Proposal UUID to reject.")],
+    reason: Annotated[
+        str | None,
+        typer.Option("--reason", help="Free-text reason (echoed; chat_proposals has no column)."),
+    ] = None,
+    project: ProjectOption = None,
+    dsn: DsnOption = None,
+    costs_path: CostsPathOption = None,
+) -> None:
+    """Reject a pending proposal."""
+
+    _ = costs_path  # accepted for uniformity (§d.2); rejecting makes no model calls
+    load_dotenv()
+    proposal_uuid = _parse_proposal_id(proposal_id)
+    conn = _connect_or_fail(dsn)
+    try:
+        project_row = _resolved_project(conn, project)
+        store = SqlConversationStore(conn)
+        decided = decide_chat_proposal(store, project_row.id, proposal_uuid, decision="rejected")
+    except typer.Exit:
+        raise
+    except (ConversationNotFoundError, EmptyMessageError, ChatStoreError) as exc:
+        _fail(exc, 2)
+        return
+    except (QAError, WikiMindLLMError, PsycopgError) as exc:
+        _fail(exc, 1)
+        return
+    except Exception as exc:  # noqa: BLE001
+        _fail(exc, 1)
+        return
+    finally:
+        conn.close()
+    typer.echo(f"rejected: {decided.id}")
+    if reason:
+        typer.echo(f"reason: {reason}")
+
+
+conversations_app.add_typer(proposals_app, name="proposals")
 
 
 def _chat_loop(

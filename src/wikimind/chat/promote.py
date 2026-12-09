@@ -36,7 +36,12 @@ from wikimind.chat.errors import (
     ProposalNotFoundError,
     SummaryWatermarkError,
 )
-from wikimind.chat.store import ChatProposal, ConversationStore, Message
+from wikimind.chat.store import (
+    SUMMARY_TRIGGER_TURNS,
+    ChatProposal,
+    ConversationStore,
+    Message,
+)
 from wikimind.db.locks import with_writer_lock, writer_lock_held
 from wikimind.integrity.events import (
     CONVERSATION_PROPOSAL_DECIDED,
@@ -73,6 +78,9 @@ __all__ = [
 ]
 
 _MAX_SYNTHESIS_CLAIMS = 50
+# Automatic G1 regeneration after a rejection waits for a fresh trigger
+# window (see _guard_rejected_summary); explicit requests bypass it.
+REJECTED_SUMMARY_RETRY_TURNS = SUMMARY_TRIGGER_TURNS
 _VALIDATION_NUDGE = (
     "\n\nYour previous response did not match the required JSON shape. "
     "Return only the required JSON object."
@@ -175,6 +183,24 @@ def _mint_node(conn: psycopg.Connection, project_id: UUID, slug: str, node_type:
     return UUID(str(_field(row, "id", 0)))
 
 
+def _require_project_node(conn: psycopg.Connection, project_id: UUID, node_id: UUID) -> None:
+    """Assert ``node_id`` exists in ``project_id`` before linking it.
+
+    ``chat_proposals.applied_node_id`` carries no foreign key (migration 005;
+    this lane may not add one), so the gated apply path verifies the link in
+    code: the node is minted in the same transaction and must be visible under
+    the same project scope.  The low-level ``store.decide_proposal`` API can
+    still write an arbitrary id; no shipped surface calls it that way.
+    """
+
+    row = conn.execute(
+        "SELECT 1 FROM nodes WHERE id = %s AND project_id = %s",
+        (node_id, project_id),
+    ).fetchone()
+    if row is None:
+        raise ChatStoreError(f"node {node_id} does not exist in project {project_id}")
+
+
 def _complete_summary(drafter: LLMClient, user_message: str, *, max_retries: int) -> SummaryPayload:
     """One metered summarise call (+1 validation retry, the house pattern).
 
@@ -250,6 +276,58 @@ def _summarise_coverage(unsummarised: Sequence[Message], summary: str | None) ->
     )
 
 
+def _latest_kind_proposal(
+    store: ConversationStore, project_id: UUID, conversation_id: UUID, kind: str
+) -> ChatProposal | None:
+    """The newest proposal of ``kind`` (explicit order, not list position)."""
+
+    candidates = [
+        proposal
+        for proposal in store.list_proposals(project_id, conversation_id)
+        if proposal.kind == kind
+    ]
+    if not candidates:
+        return None
+    return max(candidates, key=lambda proposal: (proposal.created_at, str(proposal.id)))
+
+
+def _guard_rejected_summary(
+    store: ConversationStore,
+    project_id: UUID,
+    conversation_id: UUID,
+    messages: Sequence[Message],
+    *,
+    regenerate: bool,
+) -> None:
+    """Cadence after a rejection: no automatic re-summarise on every turn.
+
+    A rejected proposal leaves the watermark untouched, so the G1-due check in
+    ``answer_turn`` stays true and would otherwise pay another ``qa.summarise``
+    call on every following turn.  Automatic regeneration therefore waits for
+    a fresh trigger window (``SUMMARY_TRIGGER_TURNS`` assistant messages past
+    the rejected proposal's watermark); an explicit user request passes
+    ``regenerate=True`` and is not throttled.
+    """
+
+    if regenerate:
+        return
+    latest = _latest_kind_proposal(store, project_id, conversation_id, "summary")
+    if latest is None or latest.status != "rejected":
+        return
+    payload = latest.payload if isinstance(latest.payload, dict) else {}
+    through_seq = payload.get("summary_through_seq")
+    if isinstance(through_seq, bool) or not isinstance(through_seq, int):
+        return
+    new_turns = sum(1 for m in messages if m.seq > through_seq and m.role == "assistant")
+    if new_turns >= REJECTED_SUMMARY_RETRY_TURNS:
+        return
+    raise PromotionRefusedError(
+        "the last summary proposal was rejected; automatic regeneration waits for "
+        f"{REJECTED_SUMMARY_RETRY_TURNS} new turns past seq {through_seq} "
+        f"({new_turns} so far) or an explicit request (G1 refused)"
+    )
+
+
 def propose_summary(
     store: ConversationStore,
     project_id: UUID,
@@ -258,27 +336,33 @@ def propose_summary(
     drafter: LLMClient,
     meter: CostMeter,
     max_retries: int = QA_MAX_ATTEMPTS,
+    regenerate: bool = False,
 ) -> ChatProposal:
     """Create a G1 summary proposal covering the oldest unsummarised turns.
 
     Refused (``PromotionRefusedError``) when there are 0 turns past the
     watermark, when even the first unsummarised pair exceeds the prompt
-    budget whole, or the summariser returns blank text.  The LLM call is
-    made lock-free (D9); only the inert proposal row takes the writer
-    lock, briefly, inside the store.  Creating it supersedes any
-    still-pending summary proposal for the conversation (store semantics
-    — the rebase).  Coverage is the largest oldest prefix the §c.2 budget
-    keeps whole (see :func:`_summarise_coverage`); when everything past
-    the watermark fits — the common case — that is all of it, and
-    ``summary_through_seq`` is the last assistant covered.
+    budget whole, when the summariser returns blank text, or when the last
+    summary proposal was rejected and no fresh trigger window has accumulated
+    (see :func:`_guard_rejected_summary`; pass ``regenerate=True`` for an
+    explicit user request).  The LLM call is made lock-free (D9); only the
+    inert proposal row takes the writer lock, briefly, inside the store.
+    Creating it supersedes any still-pending summary proposal for the
+    conversation (store semantics — the rebase).  Coverage is the largest
+    oldest prefix the §c.2 budget keeps whole (see
+    :func:`_summarise_coverage`); when everything past the watermark fits —
+    the common case — that is all of it, and ``summary_through_seq`` is the
+    last assistant covered.
     """
 
     _ = meter  # recorded via the caller's metered drafter (see _complete_summary)
     conversation = _require_conversation(store, project_id, conversation_id)
     messages = _list_all_messages(store, project_id, conversation_id)
     unsummarised = [m for m in messages if m.seq > conversation.summary_through_seq]
-
+    # Coverage first: with nothing past the watermark the honest refusal is
+    # "nothing to summarise", not the rejection cooldown message.
     user_message, through_seq = _summarise_coverage(unsummarised, conversation.summary)
+    _guard_rejected_summary(store, project_id, conversation_id, messages, regenerate=regenerate)
     payload = _complete_summary(drafter, user_message, max_retries=max_retries)
     summary_text = payload.summary.strip()
     if not summary_text:
@@ -524,6 +608,12 @@ def _synthesis_payload_parts(payload: Any) -> tuple[str, list[UUID]]:
             raise ChatStoreError(f"synthesis payload claim_id {raw!r} is not a UUID") from exc
     if not claim_ids:
         raise PromotionRefusedError("synthesis proposal cites no claims (G2 refused)")
+    if len(claim_ids) > _MAX_SYNTHESIS_CLAIMS:
+        # The create path caps at 50; apply enforces the same bound so a
+        # hand-written payload cannot mint an unbounded ledger.
+        raise PromotionRefusedError(
+            f"synthesis proposal cites more than {_MAX_SYNTHESIS_CLAIMS} claims (G2 refused)"
+        )
     if len(set(claim_ids)) != len(claim_ids):
         raise ChatStoreError("synthesis proposal payload has duplicate claim_ids")
     return title, claim_ids
@@ -698,8 +788,14 @@ def apply_proposal(
             "apply_proposal requires a database connection (pass conn= or use SqlConversationStore)"
         )
     conn = resolved
-    pid = UUID(str(project_id))
-    prop_id = UUID(str(proposal_id))
+    try:
+        pid = UUID(str(project_id))
+    except (ValueError, TypeError, AttributeError) as exc:
+        raise ChatStoreError(f"invalid project_id {project_id!r}") from exc
+    try:
+        prop_id = UUID(str(proposal_id))
+    except (ValueError, TypeError, AttributeError) as exc:
+        raise ProposalNotFoundError(f"invalid proposal_id {proposal_id!r}") from exc
 
     try:
         with with_writer_lock(pid, conn=conn):
@@ -732,6 +828,9 @@ def apply_proposal(
             else:  # pragma: no cover - DB CHECK domain makes this unreachable
                 raise ChatStoreError(f"unknown proposal kind {kind!r}")
 
+            # applied_node_id has no FK (migration 005); verify the link in
+            # code so it can never name a missing or cross-project node.
+            _require_project_node(conn, pid, node_id)
             conn.execute(
                 "UPDATE chat_proposals SET status = 'applied', decided_at = now(), "
                 "applied_node_id = %s WHERE id = %s AND project_id = %s",
