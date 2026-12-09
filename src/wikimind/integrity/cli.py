@@ -7,8 +7,9 @@ mounts this sub-app; ``python -m wikimind.integrity.cli`` also works.
 from __future__ import annotations
 
 import json
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, NoReturn, cast
 from uuid import UUID
 
 import psycopg
@@ -23,9 +24,11 @@ from .checks import check_provenance
 from .contradictions import list_contradictions
 from .costs import import_costs
 from .drill import run_drills_in_sandbox
+from .freshness import DEFAULT_THRESHOLDS, Volatility, parse_thresholds, sweep, trust_view
 from .ledger import verify_ledger
 from .model import IntegrityReport
 from .removal import MODE_TOMBSTONE, remove_document, restore_document, scan_leaks
+from .verification import record_unverification, record_verification, validate_actor
 
 app = typer.Typer(
     name="integrity",
@@ -42,7 +45,10 @@ JsonOption = Annotated[
 ]
 ProjectOption = Annotated[
     str | None,
-    typer.Option("--project", help="Project name or UUID; defaults to the claim's project."),
+    typer.Option(
+        "--project",
+        help="Project name or UUID; required when the node slug is not unique.",
+    ),
 ]
 
 
@@ -51,7 +57,10 @@ def _connect(dsn: str | None) -> psycopg.Connection:
     if not resolved:
         typer.echo("error: no database DSN configured; set WIKIMIND_DB or pass --dsn", err=True)
         raise typer.Exit(2)
-    return connect(resolved, row_factory=dict_row, autocommit=True)
+    try:
+        return connect(resolved, row_factory=dict_row, autocommit=True)
+    except psycopg.Error as exc:
+        _db_error(exc)
 
 
 def _project_id(conn: psycopg.Connection, ref: str) -> UUID:
@@ -81,9 +90,61 @@ def _finish(report: IntegrityReport, as_json: bool, *, show_rows: bool = False) 
     raise typer.Exit(report.exit_code)
 
 
-def _db_error(exc: psycopg.Error) -> None:
+def _db_error(exc: psycopg.Error) -> NoReturn:
     typer.echo(f"error: {redact(str(exc))}", err=True)
     raise typer.Exit(2)
+
+
+def _parse_at(value: str | None) -> datetime:
+    """Parse an ISO-8601 instant; naive input is taken as UTC, default now."""
+
+    if value is None:
+        return datetime.now(UTC)
+    try:
+        parsed = datetime.fromisoformat(value)
+    except ValueError as exc:
+        raise ValueError(f"--at is not ISO-8601: {value!r}") from exc
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=UTC)
+    return parsed.astimezone(UTC)
+
+
+def _resolve_node(
+    conn: psycopg.Connection, ref: str, project: str | None
+) -> tuple[UUID, str, UUID]:
+    """Resolve a slug (or node UUID) to ``(node_id, slug, project_id)``.
+
+    With ``--project`` the lookup is project-scoped.  Without it identity must
+    be unambiguous: exactly one node may match, otherwise the command refuses
+    rather than guessing a project.
+    """
+
+    try:
+        ref_id = str(UUID(ref))
+    except ValueError:
+        ref_id = ref
+    if project:
+        project_id = _project_id(conn, project)
+        row = conn.execute(
+            "SELECT id, slug, project_id FROM nodes "
+            "WHERE project_id = %s AND (slug = %s OR id::text = %s)",
+            (str(project_id), ref, ref_id),
+        ).fetchone()
+        if row is None:
+            raise ValueError(f"node {ref!r} not found in project {project!r}")
+    else:
+        rows = conn.execute(
+            "SELECT id, slug, project_id FROM nodes WHERE slug = %s OR id::text = %s ORDER BY id",
+            (ref, ref_id),
+        ).fetchall()
+        if not rows:
+            raise ValueError(f"node {ref!r} not found; pass --project to scope the lookup")
+        if len(rows) > 1:
+            raise ValueError(
+                f"node {ref!r} is ambiguous across {len(rows)} projects; pass --project"
+            )
+        row = rows[0]
+    return UUID(str(row["id"])), str(row["slug"]), UUID(str(row["project_id"]))
 
 
 @app.command("check")
@@ -169,6 +230,154 @@ def contradictions_command(
     finally:
         conn.close()
     _finish(report, as_json, show_rows=not as_json)
+
+
+@app.command("freshness")
+def freshness_command(
+    project: Annotated[str, typer.Argument(help="Project name or UUID.")],
+    apply: Annotated[
+        bool,
+        typer.Option(
+            "--apply",
+            help="Mark active pages classified stale as stale (writer lock + audit event).",
+        ),
+    ] = False,
+    thresholds: Annotated[
+        str | None,
+        typer.Option(
+            "--thresholds",
+            help=(
+                "'fresh,due' minimum scores "
+                f"(default {DEFAULT_THRESHOLDS.fresh_min:g},{DEFAULT_THRESHOLDS.due_min:g})."
+            ),
+        ),
+    ] = None,
+    volatility: Annotated[
+        str,
+        typer.Option(
+            "--volatility",
+            help="hot|warm|cold forces one class for every page; auto uses node types.",
+        ),
+    ] = "auto",
+    dsn: DsnOption = None,
+    as_json: JsonOption = False,
+) -> None:
+    """Score page freshness and report it (optionally apply stale transitions)."""
+
+    try:
+        parsed = DEFAULT_THRESHOLDS if thresholds is None else parse_thresholds(thresholds)
+    except ValueError as exc:
+        typer.echo(f"error: {exc}", err=True)
+        raise typer.Exit(2) from exc
+    if volatility not in ("auto", "hot", "warm", "cold"):
+        typer.echo(
+            f"error: unknown volatility {volatility!r}; expected auto, hot, warm or cold", err=True
+        )
+        raise typer.Exit(2)
+    chosen: Volatility | None = None if volatility == "auto" else cast(Volatility, volatility)
+
+    conn = _connect(dsn)
+    try:
+        project_id = _project_id(conn, project)
+        report = sweep(
+            conn,
+            project_id,
+            thresholds=parsed,
+            volatility=chosen,
+            apply=apply,
+        )
+    except psycopg.Error as exc:
+        _db_error(exc)
+    finally:
+        conn.close()
+    _finish(report, as_json)
+
+
+@app.command("verify")
+def verify_command(
+    slug: Annotated[str, typer.Argument(help="Node slug (or UUID).")],
+    by: Annotated[
+        str,
+        typer.Option("--by", help="Explicit actor: human:<id> or process:<id> (required)."),
+    ],
+    note: Annotated[
+        str | None, typer.Option("--note", help="Optional note stored on the event.")
+    ] = None,
+    unverify: Annotated[
+        bool, typer.Option("--unverify", help="Record node.unverified instead of node.verified.")
+    ] = False,
+    at: Annotated[
+        str | None, typer.Option("--at", help="ISO-8601 timestamp; defaults to now (UTC).")
+    ] = None,
+    project: ProjectOption = None,
+    dsn: DsnOption = None,
+    as_json: JsonOption = False,
+) -> None:
+    """Record a human/process verification (or its retraction) as an event."""
+
+    try:
+        actor = validate_actor(by)
+        when = _parse_at(at)
+    except (ValueError, TypeError) as exc:
+        typer.echo(f"error: {exc}", err=True)
+        raise typer.Exit(2) from exc
+
+    conn = _connect(dsn)
+    try:
+        node_id, node_slug, _ = _resolve_node(conn, slug, project)
+        writer = record_unverification if unverify else record_verification
+        event_id = writer(conn, node_id, actor, when, note)
+    except ValueError as exc:
+        typer.echo(f"error: {redact(str(exc))}", err=True)
+        raise typer.Exit(2) from exc
+    except psycopg.Error as exc:
+        _db_error(exc)
+    finally:
+        conn.close()
+
+    payload = {
+        "node": node_slug,
+        "node_id": str(node_id),
+        "event_id": event_id,
+        "verified": not unverify,
+        "actor": actor,
+        "at": when.isoformat(),
+        "note": note,
+    }
+    if as_json:
+        typer.echo(json.dumps(payload, sort_keys=True, default=str))
+    else:
+        state = "unverified" if unverify else "verified"
+        typer.echo(f"{state} {node_slug} by {actor} at {when.isoformat()} (event {event_id})")
+
+
+@app.command("trust")
+def trust_command(
+    slug: Annotated[str, typer.Argument(help="Node slug (or UUID).")],
+    project: ProjectOption = None,
+    dsn: DsnOption = None,
+    as_json: JsonOption = False,
+) -> None:
+    """Report the derived trust tier for a page (never stored)."""
+
+    conn = _connect(dsn)
+    try:
+        node_id, _, project_id = _resolve_node(conn, slug, project)
+        view = trust_view(conn, project_id, node_id)
+    except ValueError as exc:
+        typer.echo(f"error: {redact(str(exc))}", err=True)
+        raise typer.Exit(2) from exc
+    except psycopg.Error as exc:
+        _db_error(exc)
+    finally:
+        conn.close()
+    if view is None:  # resolved above; kept for the type checker
+        typer.echo(f"error: node {slug!r} not found", err=True)
+        raise typer.Exit(2)
+    if as_json:
+        typer.echo(json.dumps(view.to_dict(), sort_keys=True, default=str))
+    else:
+        typer.echo(view.render())
 
 
 @app.command("remove")

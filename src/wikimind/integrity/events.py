@@ -24,6 +24,11 @@ REMOVAL_COMPLETED = "integrity.removal_completed"
 REMOVAL_REFUSED = "integrity.removal_refused"
 DOCUMENT_RESTORED = "integrity.document_restored"
 NODE_UPDATED = "node.updated"
+# P10: human/process verification records and the freshness sweep's status
+# transition.  There is no ``verified`` column; the event log is the record.
+NODE_VERIFIED = "node.verified"
+NODE_UNVERIFIED = "node.unverified"
+NODE_FRESHNESS_STALE = "node.freshness_stale"
 LINT_COMPLETED = "integrity.lint_completed"
 CONVERSATION_CREATED = "conversation.created"
 CONVERSATION_MESSAGE_APPENDED = "conversation.message_appended"
@@ -45,6 +50,9 @@ KNOWN_KINDS = frozenset(
         REMOVAL_REFUSED,
         DOCUMENT_RESTORED,
         NODE_UPDATED,
+        NODE_VERIFIED,
+        NODE_UNVERIFIED,
+        NODE_FRESHNESS_STALE,
         LINT_COMPLETED,
         CONVERSATION_CREATED,
         CONVERSATION_MESSAGE_APPENDED,
@@ -73,6 +81,10 @@ def emit_event(
     if not isinstance(kind, str) or kind not in KNOWN_KINDS:
         raise ValueError(f"unknown event kind {kind!r}; expected one of {sorted(KNOWN_KINDS)}")
     payload = {} if data is None else data
+    if kind in {NODE_VERIFIED, NODE_UNVERIFIED}:
+        actor = payload.get("actor")
+        if not isinstance(actor, str) or not actor:
+            raise ValueError(f"event {kind!r} requires an explicit actor")
     row = conn.execute(
         "INSERT INTO events (project_id, kind, data) VALUES (%s, %s, %s) RETURNING id",
         (str(project_id), kind, Jsonb(payload)),
