@@ -1,0 +1,187 @@
+{
+  "sample_pairs": 48,
+  "threshold": 0.25,
+  "label_distribution": {
+    "UNSUPPORTED": 24,
+    "SUPPORTED": 23,
+    "UNVERIFIABLE": 1
+  },
+  "anchor": {
+    "confusion": {
+      "SUPPORTED": {
+        "SUPPORTED": 23,
+        "UNSUPPORTED": 16,
+        "UNVERIFIABLE": 0
+      },
+      "UNSUPPORTED": {
+        "SUPPORTED": 0,
+        "UNSUPPORTED": 0,
+        "UNVERIFIABLE": 0
+      },
+      "UNVERIFIABLE": {
+        "SUPPORTED": 0,
+        "UNSUPPORTED": 8,
+        "UNVERIFIABLE": 1
+      }
+    },
+    "binary": {
+      "tp": 23,
+      "fp": 16,
+      "fn": 0,
+      "precision": 0.589744,
+      "recall": 1.0,
+      "false_negative_rate": 0.0,
+      "unsupported_marked_supported_rate": 0.64
+    }
+  },
+  "judge_policy_gated": {
+    "confusion": {
+      "SUPPORTED": {
+        "SUPPORTED": 8,
+        "UNSUPPORTED": 0,
+        "UNVERIFIABLE": 0
+      },
+      "UNSUPPORTED": {
+        "SUPPORTED": 5,
+        "UNSUPPORTED": 12,
+        "UNVERIFIABLE": 0
+      },
+      "UNVERIFIABLE": {
+        "SUPPORTED": 10,
+        "UNSUPPORTED": 12,
+        "UNVERIFIABLE": 1
+      }
+    },
+    "binary": {
+      "tp": 8,
+      "fp": 0,
+      "fn": 15,
+      "precision": 1.0,
+      "recall": 0.347826,
+      "false_negative_rate": 0.652174,
+      "unsupported_marked_supported_rate": 0.0
+    }
+  },
+  "judge_diagnostic_ungated": {
+    "confusion": {
+      "SUPPORTED": {
+        "SUPPORTED": 8,
+        "UNSUPPORTED": 0,
+        "UNVERIFIABLE": 0
+      },
+      "UNSUPPORTED": {
+        "SUPPORTED": 5,
+        "UNSUPPORTED": 18,
+        "UNVERIFIABLE": 1
+      },
+      "UNVERIFIABLE": {
+        "SUPPORTED": 10,
+        "UNSUPPORTED": 6,
+        "UNVERIFIABLE": 0
+      }
+    },
+    "binary": {
+      "tp": 8,
+      "fp": 0,
+      "fn": 15,
+      "precision": 1.0,
+      "recall": 0.347826,
+      "false_negative_rate": 0.652174,
+      "unsupported_marked_supported_rate": 0.0
+    }
+  },
+  "judge_available_subset": {
+    "pairs": 32,
+    "excluded_rate_limited": 16,
+    "confusion": {
+      "SUPPORTED": {
+        "SUPPORTED": 8,
+        "UNSUPPORTED": 0,
+        "UNVERIFIABLE": 0
+      },
+      "UNSUPPORTED": {
+        "SUPPORTED": 5,
+        "UNSUPPORTED": 18,
+        "UNVERIFIABLE": 1
+      },
+      "UNVERIFIABLE": {
+        "SUPPORTED": 0,
+        "UNSUPPORTED": 0,
+        "UNVERIFIABLE": 0
+      }
+    },
+    "binary": {
+      "tp": 8,
+      "fp": 0,
+      "fn": 5,
+      "precision": 1.0,
+      "recall": 0.615385,
+      "false_negative_rate": 0.384615,
+      "unsupported_marked_supported_rate": 0.0
+    },
+    "strip_rate": 0.75
+  },
+  "anchor_replay": {
+    "answers": 150,
+    "citation_pairs": 276,
+    "citations_stripped": 29,
+    "strip_rate": 0.105072,
+    "answers_flipped_to_insufficient": 2,
+    "note": "exact replay of the anchor policy over all stored Lane 14 answers; anchor_contained is the stored M3a result (corpus DB unavailable here)"
+  },
+  "judge_replay_sample": {
+    "pairs": 48,
+    "citations_stripped": 40,
+    "strip_rate": 0.833333,
+    "sample_answers_with_all_sampled_citations_stripped": 35,
+    "projection_strip_rate": 0.75,
+    "projected_answers_flipped_to_insufficient": 44.111,
+    "note": "judge replay is capped to the 48-pair sample; the projection assumes independent per-citation strip probability and is an estimate, not a measurement"
+  },
+  "m3b_overlap": [
+    {
+      "id": "C004:c-276a1ea04b43:240",
+      "m3b_entailed": true,
+      "adjudicated": "UNSUPPORTED",
+      "new_judge": "UNSUPPORTED",
+      "anchor": "SUPPORTED"
+    },
+    {
+      "id": "C009:c-e2c686bf6eac:244",
+      "m3b_entailed": true,
+      "adjudicated": "SUPPORTED",
+      "new_judge": "UNSUPPORTED",
+      "anchor": "SUPPORTED"
+    },
+    {
+      "id": "C015:c-e2c686bf6eac:249",
+      "m3b_entailed": true,
+      "adjudicated": "UNSUPPORTED",
+      "new_judge": "UNSUPPORTED",
+      "anchor": "SUPPORTED"
+    },
+    {
+      "id": "M004:c-7fac685e3560:89",
+      "m3b_entailed": true,
+      "adjudicated": "UNSUPPORTED",
+      "new_judge": "UNSUPPORTED",
+      "anchor": "SUPPORTED"
+    },
+    {
+      "id": "M031:c-1e346261a078:145",
+      "m3b_entailed": true,
+      "adjudicated": "SUPPORTED",
+      "new_judge": "SUPPORTED",
+      "anchor": "SUPPORTED"
+    },
+    {
+      "id": "U010:c-23d4ceb2da39:277",
+      "m3b_entailed": true,
+      "adjudicated": "SUPPORTED",
+      "new_judge": "UNVERIFIABLE",
+      "anchor": "SUPPORTED"
+    }
+  ],
+  "judge_shadow_cost_usd": 0.0501822,
+  "judge_metered_events": 32
+}

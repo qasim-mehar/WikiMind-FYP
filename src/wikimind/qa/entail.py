@@ -190,13 +190,24 @@ def lexical_overlap(sentence: str, claim_text: str) -> float:
     """Fraction of the sentence's content tokens present in the claim.
 
     A sentence with no content tokens scores 1.0: there is nothing the claim
-    could fail to cover, so the guard does not downgrade it.
+    could fail to cover. Callers that need support semantics use
+    :func:`sentence_overlap`, which strips citation refs first.
     """
 
     sentence_tokens = content_tokens(sentence)
     if not sentence_tokens:
         return 1.0
     return len(sentence_tokens & content_tokens(claim_text)) / len(sentence_tokens)
+
+
+def sentence_overlap(sentence: str, claim_text: str) -> float:
+    """Lexical overlap after removing citation refs (the guard's input).
+
+    The ref itself is not evidence, so ``[c-1234abcd]`` never counts toward the
+    sentence's coverage by the claim.
+    """
+
+    return lexical_overlap(_REF_SHAPE_RE.sub(" ", sentence), claim_text)
 
 
 def split_sentences(text: str) -> tuple[str, ...]:
@@ -399,7 +410,16 @@ def _anchor_verdict(
         )
     # The citation ref itself is not evidence: strip ref-shaped tokens before
     # measuring how much of the sentence the claim's own wording covers.
-    overlap = lexical_overlap(_REF_SHAPE_RE.sub(" ", sentence), target.text)
+    cleaned = _REF_SHAPE_RE.sub(" ", sentence)
+    if not content_tokens(cleaned):
+        return SupportVerdict(
+            target.ref,
+            target.claim_id,
+            SupportStatus.UNVERIFIABLE,
+            "anchor",
+            "sentence has no checkable content",
+        )
+    overlap = lexical_overlap(cleaned, target.text)
     if overlap < overlap_threshold:
         return SupportVerdict(
             target.ref,

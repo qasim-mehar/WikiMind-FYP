@@ -33,6 +33,7 @@ from wikimind.qa.entail import (
     lexical_overlap,
     load_claim_evidence,
     resolve_policy,
+    sentence_overlap,
     sentences_for_ref,
     split_sentences,
 )
@@ -96,6 +97,25 @@ def test_split_sentences_and_pairing() -> None:
         "Second fact [c-bbbb2222, c-aaaa1111].",
     )
     assert sentences_for_ref(answer, "c-cccc3333") == ()
+
+
+def test_citation_only_sentence_has_no_checkable_content() -> None:
+    target = _target()
+    report = check_support(
+        [target],
+        answer=f"[{target.ref}]",
+        evidence=_evidence(target),
+        policy=SupportPolicy.ANCHOR,
+    )
+    assert [v.status for v in report.verdicts] == [SupportStatus.UNVERIFIABLE]
+    assert "no checkable content" in report.verdicts[0].reason
+
+
+def test_sentence_overlap_ignores_citation_refs() -> None:
+    sentence = "The Transformer uses attention [c-1234abcd]."
+    assert sentence_overlap(sentence, "The Transformer uses attention.") == 1.0
+    # Without stripping, the hex ref would count as an uncovered content token.
+    assert lexical_overlap(sentence, "The Transformer uses attention.") < 1.0
 
 
 def test_anchor_contained_uses_parse_normalization() -> None:
@@ -212,7 +232,7 @@ def test_judge_policy_supported_and_unsupported() -> None:
     )
     report = check_support(
         [yes, no],
-        answer=f"A [{yes.ref}]. B [{no.ref}].",
+        answer=f"The Transformer uses attention [{yes.ref}]. The Transformer uses attention [{no.ref}].",
         evidence={**_evidence(yes), **_evidence(no)},
         policy=SupportPolicy.JUDGE,
         judge=judge,
@@ -258,7 +278,7 @@ def test_judge_calls_are_capped_and_capped_claims_are_unverifiable() -> None:
     judge = FakeLLM([{"supported": True, "reason": "ok"}])
     report = check_support(
         [first, second],
-        answer=f"A [{first.ref}]. B [{second.ref}].",
+        answer=f"The Transformer uses attention [{first.ref}]. The Transformer uses attention [{second.ref}].",
         evidence={**_evidence(first), **_evidence(second)},
         policy=SupportPolicy.JUDGE,
         judge=judge,
@@ -290,7 +310,7 @@ def test_report_counts() -> None:
     judge = FakeLLM([{"supported": True, "reason": "ok"}, {"supported": False, "reason": "no"}])
     report = check_support(
         [supported, unsupported],
-        answer=f"A [{supported.ref}]. B [{unsupported.ref}].",
+        answer=f"The Transformer uses attention [{supported.ref}]. The Transformer uses attention [{unsupported.ref}].",
         evidence={**_evidence(supported), **_evidence(unsupported)},
         policy=SupportPolicy.JUDGE,
         judge=judge,

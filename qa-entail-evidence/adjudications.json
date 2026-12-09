@@ -1,0 +1,6 @@
+{
+  "C015:c-e2c686bf6eac:249": {
+    "label": "UNSUPPORTED",
+    "reason": "Rubric decision: the claim establishes the single 28.4 EN-DE BLEU value for Transformer (big), but not the sentence's exclusivity assertion ('only one BLEU score ... is provided') nor the meta-claim that the gap cannot be computed. An assertion absent from the claim is UNSUPPORTED, not SUPPORTED."
+  }
+}
