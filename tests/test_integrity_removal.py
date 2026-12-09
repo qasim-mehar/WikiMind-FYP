@@ -18,9 +18,10 @@ from test_integrity_removal_cli import _connect, _seed_compiled_reference
 
 import wikimind.integrity.removal as removal_module
 from wikimind.compile.ids import citation_node_slug
-from wikimind.db.locks import with_writer_lock
+from wikimind.db.locks import with_writer_lock, writer_lock_held
 from wikimind.integrity.ledger import append_ledger_batch, verify_ledger
 from wikimind.integrity.removal import remove_document, resolve_document, scan_leaks
+from wikimind.render.versions import materialize_version
 
 SHA_B = "b" * 64
 SHA_C = "c" * 64
@@ -85,10 +86,12 @@ def test_retracted_mode_flags_retracted_only_claims(test_dsn: str) -> None:
         conn.close()
 
 
-def test_leak_scan_flags_active_pages_after_tombstone(test_dsn: str) -> None:
+def test_tombstone_rederives_pages_and_leaves_no_active_leaks(test_dsn: str) -> None:
+    """D2: removal prunes provenance and re-renders instead of only reporting."""
+
     conn = _connect(test_dsn)
     try:
-        project = seed_project(conn, "removal-leaks")
+        project = seed_project(conn, "removal-rederive")
         document, reference, _ = _seed_compiled_reference(conn, project, SHA_B)
         first = _seed_active_entity(conn, project, "entity-one", document)
         second = _seed_active_entity(conn, project, "entity-two", document)
@@ -96,19 +99,58 @@ def test_leak_scan_flags_active_pages_after_tombstone(test_dsn: str) -> None:
         seed_edge(conn, project, first, second, claims=(claim,))
         with with_writer_lock(project, conn):
             append_ledger_batch(conn, project, first, [(first, claim)])
+            # Materialize the claim into both pages' current versions first,
+            # so removal has something to re-derive away.
+            materialize_version(conn, project, first)
+            materialize_version(conn, project, second)
 
         report = remove_document(conn, project, SHA_B, "tombstone")
         assert report.counts["removals.done"] == 1
-        assert report.counts["leaks.active_nodes"] == 2
-        assert report.counts["leaks.active_edges"] == 1
-        assert report.counts["leaks.ledger_claims"] == 1
-        assert report.counts["leaks.total"] == 4
-        assert report.ok is False
-        assert any("active node" in finding for finding in report.findings)
+        # Both edges' only provenance is the removed claim: both are deleted
+        # (the entity edge and the reference node's self-edge).
+        assert report.counts["edges.deleted"] == 2
+        # The active pages lose their page-level provenance from the document.
+        assert report.counts["node_sources.deleted"] == 2
+        # Both endpoints of the deleted edge rendered its claim, so both are
+        # re-rendered as new immutable versions.
+        assert report.counts["pages.affected"] == 2
+        assert report.counts["render.appended"] == 2
+        # The ledger rows are excluded support, not leaks, and are never deleted.
+        assert report.counts["ledger.blocks_excluded"] == 2
+        assert report.counts["leaks.ledger_claims"] == 0
+        assert report.counts["ledger.excluded"] >= 1
+        assert report.counts["leaks.total"] == 0
+        assert report.ok is True, report.findings
 
-        # The append-only chain is still valid after the removal.
+        # Nothing was deleted from the append-only chain.
+        assert (
+            conn.execute(
+                "SELECT count(*) AS n FROM ledger_blocks WHERE project_id = %s",
+                (str(project),),
+            ).fetchone()["n"]
+            >= 2
+        )
         ledger = verify_ledger(conn, project)
         assert ledger.ok is True, ledger.findings
+        assert ledger.counts["excluded_claim_blocks"] >= 1
+    finally:
+        conn.close()
+
+
+def test_leak_scan_still_detects_a_real_leak_after_removal(test_dsn: str) -> None:
+    """The scanner is not vacuous: a provenance row re-added later is caught."""
+
+    conn = _connect(test_dsn)
+    try:
+        project = seed_project(conn, "removal-scan-not-vacuous")
+        document, _reference, _ = _seed_compiled_reference(conn, project, SHA_B)
+        assert remove_document(conn, project, SHA_B, "tombstone").counts["leaks.total"] == 0
+
+        _seed_active_entity(conn, project, "late-entity", document)
+        scan = scan_leaks(conn, project)
+        assert scan.counts["leaks.active_nodes"] == 1
+        assert scan.counts["leaks.total"] == 1
+        assert any("active node" in finding for finding in scan.findings)
     finally:
         conn.close()
 
@@ -276,6 +318,115 @@ def test_removal_is_idempotent_and_every_mutation_takes_the_lock(
         assert second.counts["removals.failed"] == 1
         assert any("already archived" in finding for finding in second.findings)
         assert len(calls) == 2
+    finally:
+        conn.close()
+
+
+def test_leak_scan_runs_under_the_writer_lock(test_dsn: str, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    conn = _connect(test_dsn)
+    try:
+        project = seed_project(conn, "removal-scan-lock")
+        _seed_compiled_reference(conn, project, SHA_B)
+        real = removal_module.scan_leaks
+        held: list[bool] = []
+
+        def spy(connection, project_id, **kwargs):  # type: ignore[no-untyped-def]
+            held.append(writer_lock_held(connection, project_id))
+            return real(connection, project_id, **kwargs)
+
+        monkeypatch.setattr(removal_module, "scan_leaks", spy)
+        assert remove_document(conn, project, SHA_B, "tombstone").counts["removals.done"] == 1
+        assert held == [True]
+    finally:
+        conn.close()
+
+
+def test_removal_version_links_to_its_job(test_dsn: str) -> None:
+    conn = _connect(test_dsn)
+    try:
+        project = seed_project(conn, "removal-job-link")
+        _, reference, _ = _seed_compiled_reference(conn, project, SHA_B)
+        assert remove_document(conn, project, SHA_B, "tombstone").counts["removals.done"] == 1
+        job_id = conn.execute(
+            "SELECT id FROM jobs WHERE project_id = %s ORDER BY created_at DESC LIMIT 1",
+            (str(project),),
+        ).fetchone()["id"]
+        linked = conn.execute(
+            "SELECT created_by_job FROM node_versions WHERE node_id = %s "
+            "ORDER BY version DESC LIMIT 1",
+            (str(reference),),
+        ).fetchone()["created_by_job"]
+        assert str(linked) == str(job_id)
+    finally:
+        conn.close()
+
+
+def test_duplicate_removal_refuses_when_another_edge_would_lose_provenance(
+    test_dsn: str,
+) -> None:
+    """The claim cascade must never leave an edge with zero edge_sources."""
+
+    conn = _connect(test_dsn)
+    try:
+        project = seed_project(conn, "removal-duplicate-edge-provenance")
+        document, reference = _seed_plain_reference(conn, project, SHA_D)
+        claim = seed_claim(conn, project, reference, "ch-a", document)
+        left = seed_node(conn, project, "left-entity")
+        right = seed_node(conn, project, "right-entity")
+        edge = seed_edge(conn, project, left, right, claims=(claim,))
+
+        report = remove_document(conn, project, SHA_D, "duplicate")
+        assert report.counts["removals.failed"] == 1
+        assert any(
+            "would lose all edge_sources provenance" in finding for finding in report.findings
+        )
+        # Nothing was deleted: the node, the edge and its provenance survive.
+        assert (
+            conn.execute(
+                "SELECT count(*) AS n FROM nodes WHERE id = %s", (str(reference),)
+            ).fetchone()["n"]
+            == 1
+        )
+        assert (
+            conn.execute(
+                "SELECT count(*) AS n FROM edge_sources WHERE edge_id = %s", (str(edge),)
+            ).fetchone()["n"]
+            == 1
+        )
+    finally:
+        conn.close()
+
+
+def test_duplicate_removal_keeps_shared_edge_provenance(test_dsn: str) -> None:
+    conn = _connect(test_dsn)
+    try:
+        project = seed_project(conn, "removal-duplicate-edge-shared")
+        document, reference = _seed_plain_reference(conn, project, SHA_D)
+        claim = seed_claim(conn, project, reference, "ch-a", document)
+        other_document = seed_document(
+            conn, project, sha256="7" * 64, source_uri="memo://other.pdf"
+        )
+        seed_channel(conn, project, other_document, channel_id="ch-other")
+        keeper = seed_node(conn, project, "keeper-entity")
+        keeper_claim = seed_claim(conn, project, keeper, "ch-other", other_document)
+        left = seed_node(conn, project, "left-entity")
+        right = seed_node(conn, project, "right-entity")
+        edge = seed_edge(conn, project, left, right, claims=(claim, keeper_claim))
+
+        report = remove_document(conn, project, SHA_D, "duplicate")
+        assert report.counts["removals.done"] == 1
+        # The edge survives with its keeper provenance; the cascaded row is gone.
+        remaining = conn.execute(
+            "SELECT claim_id::text AS claim_id FROM edge_sources WHERE edge_id = %s",
+            (str(edge),),
+        ).fetchall()
+        assert [row["claim_id"] for row in remaining] == [str(keeper_claim)]
+        unsourced = conn.execute(
+            "SELECT count(*) AS n FROM edges e WHERE e.project_id = %s AND NOT EXISTS "
+            "(SELECT 1 FROM edge_sources s WHERE s.edge_id = e.id)",
+            (str(project),),
+        ).fetchone()["n"]
+        assert unsourced == 0
     finally:
         conn.close()
 

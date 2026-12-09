@@ -22,6 +22,9 @@ RUN_FINISHED = "compile.run_finished"
 UNIT_COMMITTED = "compile.unit_committed"
 REMOVAL_COMPLETED = "integrity.removal_completed"
 REMOVAL_REFUSED = "integrity.removal_refused"
+DOCUMENT_RESTORED = "integrity.document_restored"
+NODE_UPDATED = "node.updated"
+LINT_COMPLETED = "integrity.lint_completed"
 CONVERSATION_CREATED = "conversation.created"
 CONVERSATION_MESSAGE_APPENDED = "conversation.message_appended"
 CONVERSATION_SUMMARY_UPDATED = "conversation.summary_updated"
@@ -40,6 +43,9 @@ KNOWN_KINDS = frozenset(
         UNIT_COMMITTED,
         REMOVAL_COMPLETED,
         REMOVAL_REFUSED,
+        DOCUMENT_RESTORED,
+        NODE_UPDATED,
+        LINT_COMPLETED,
         CONVERSATION_CREATED,
         CONVERSATION_MESSAGE_APPENDED,
         CONVERSATION_SUMMARY_UPDATED,
