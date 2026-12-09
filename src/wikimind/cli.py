@@ -137,6 +137,14 @@ except ModuleNotFoundError as exc:
 else:
     app.add_typer(integrity_cli.app, name="integrity")
 
+try:
+    from wikimind.eval import cli as eval_cli
+except ModuleNotFoundError as exc:
+    if exc.name not in {"wikimind.eval", "wikimind.eval.cli"}:
+        raise
+else:
+    app.add_typer(eval_cli.app, name="eval")
+
 
 def main() -> None:
     """Run the WikiMind command line application."""
