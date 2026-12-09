@@ -13,7 +13,6 @@ import os
 from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
 
-from ..config import load_dotenv
 from .errors import OutputCapExceededError
 
 if TYPE_CHECKING:
@@ -24,12 +23,15 @@ MAX_OUTPUT_TOKENS_ENV = "WIKIMIND_MAX_OUTPUT_TOKENS"
 
 
 def max_output_tokens_from_env(environ: Mapping[str, str] | None = None) -> int:
-    """Resolve the hard cap through the existing env / ``.env`` mechanism."""
+    """Resolve the hard cap from the process environment.
 
-    if environ is None:
-        load_dotenv()
-        environ = os.environ
-    raw = environ.get(MAX_OUTPUT_TOKENS_ENV)
+    ``.env`` is loaded once by the CLI entry point (see ``wikimind.envfile``);
+    client construction reads only ``os.environ``.  Reloading the file here
+    would resurrect keys a caller or test had just deleted.
+    """
+
+    env = os.environ if environ is None else environ
+    raw = env.get(MAX_OUTPUT_TOKENS_ENV)
     if raw is None or not str(raw).strip():
         return DEFAULT_MAX_OUTPUT_TOKENS
     try:

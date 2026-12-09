@@ -1,29 +1,26 @@
-"""Secret loading and redaction.
+"""Secret loading and redaction for the model layer.
 
 Keys are read from the process environment only.  A gitignored ``.env`` file
 may be loaded into the environment by the CLI, but values are never logged,
 printed, or included in exception messages.
+
+Both the loader and the redactor are thin wrappers over single shared
+implementations (:mod:`wikimind.envfile` and :func:`wikimind.config.redact`);
+this module keeps the historical public names and the ``[REDACTED]`` marker
+used by model-layer diagnostics.
 """
 
 from __future__ import annotations
 
 import os
-import re
 from pathlib import Path
+
+from ..config import redact as _redact
+from ..config import redact_secret as _redact_secret
+from ..envfile import load_env_file
 
 GEMINI_API_KEY_ENV = "GEMINI_API_KEY"
 OPENROUTER_API_KEY_ENV = "OPENROUTER_API_KEY"
-_KNOWN_KEY_ENVS = (GEMINI_API_KEY_ENV, OPENROUTER_API_KEY_ENV)
-
-_KEY_VALUE_RE = re.compile(r"^(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$")
-_SECRET_PATTERNS = (
-    re.compile(r"AIza[0-9A-Za-z_\-]{20,}"),
-    re.compile(r"sk-or-v1-[0-9A-Za-z_\-]{16,}"),
-    # The token class stops at JSON string/structural characters so redacting
-    # a serialized JSON line can never corrupt it.
-    re.compile(r"(?i)(bearer\s+)[^\s\"',}]+"),
-    re.compile(r"(?i)(api[_-]?key[\"']?\s*[:=]\s*[\"']?)[^\"'\s,}]+"),
-)
 
 
 def get_key(name: str) -> str | None:
@@ -49,66 +46,26 @@ def require_key(name: str) -> str:
 
 
 def load_dotenv(path: str | Path | None = None) -> bool:
-    """Load simple KEY=VALUE pairs into os.environ without overriding.
+    """Load ``KEY=VALUE`` pairs into os.environ without overriding.
 
-    Returns True when a file was found and parsed.  Values are never logged.
-    Only well-formed environment variable names are accepted.
+    Returns True when a file was found and read.  Delegates to the single
+    shared loader; ``WIKIMIND_ENV_FILE`` selects the file and non-empty
+    environment values win.  Values are never logged.
     """
 
-    env_path = Path(path) if path is not None else Path(os.environ.get("WIKIMIND_ENV_FILE", ".env"))
-    if not env_path.is_file():
-        return False
-
-    try:
-        text = env_path.read_text(encoding="utf-8-sig")
-    except (OSError, UnicodeDecodeError):
-        return False
-
-    for raw_line in text.splitlines():
-        line = raw_line.strip()
-        if not line or line.startswith("#"):
-            continue
-        match = _KEY_VALUE_RE.match(line)
-        if match is None:
-            continue
-        name, value = match.groups()
-        if value and value[0] == value[-1] and value[0] in {"'", '"'}:
-            value = value[1:-1]
-        elif " #" in value:
-            value = value.split(" #", 1)[0].rstrip()
-        if not os.environ.get(name):
-            os.environ[name] = value
-    return True
-
-
-def _secret_values() -> list[str]:
-    values: list[str] = []
-    for name in _KNOWN_KEY_ENVS:
-        value = os.environ.get(name)
-        if value:
-            values.append(value)
-    for name, value in os.environ.items():
-        if name.endswith("_API_KEY") and value and value not in values:
-            values.append(value)
-    return values
+    return load_env_file(path) is not None
 
 
 def redact(text: str, secrets: list[str] | None = None) -> str:
     """Replace known secret values and common key shapes in ``text``."""
 
-    if not text:
-        return text
+    return _redact(text, secrets, mask="[REDACTED]")
 
-    values = _secret_values() if secrets is None else list(secrets)
-    redacted = text
-    for value in sorted((v for v in values if v and len(v) >= 4), key=len, reverse=True):
-        redacted = redacted.replace(value, "[REDACTED]")
 
-    redacted = _SECRET_PATTERNS[0].sub("[REDACTED]", redacted)
-    redacted = _SECRET_PATTERNS[1].sub("[REDACTED]", redacted)
-    redacted = _SECRET_PATTERNS[2].sub(r"\1[REDACTED]", redacted)
-    redacted = _SECRET_PATTERNS[3].sub(r"\1[REDACTED]", redacted)
-    return redacted
+def redact_secret(value: object, *, keep: int = 4) -> str:
+    """Redact an opaque secret, retaining only a short suffix for debugging."""
+
+    return _redact_secret(value, keep=keep)
 
 
 def redact_secrets(text: str, extra: list[str] | None = None) -> str:

@@ -9,11 +9,13 @@ command opens a connection.  No keys, no network, no live corpus.
 
 from __future__ import annotations
 
+import pytest
 from typer.testing import CliRunner
 
 from wikimind import cli as root_cli
 from wikimind.config import (
     COST_MIRROR_ENV_VAR,
+    cost_mirror_guard_message,
     cost_mirror_requested,
     protected_cost_mirror_database,
 )
@@ -86,3 +88,54 @@ def test_cli_allows_mirror_into_a_regular_database(monkeypatch) -> None:
     assert result.exit_code == 2, result.output
     assert "error: reached ask" in result.output
     assert "protected corpus" not in result.output
+
+
+def test_guard_message_accepts_the_effective_dsn(monkeypatch) -> None:
+    """An explicit --dsn must be checkable even when WIKIMIND_DB is safe/unset."""
+
+    for name in ("WIKIMIND_DB", "PGPASSWORD", "WIKIMIND_ENV_FILE"):
+        monkeypatch.delenv(name, raising=False)
+    environ = {COST_MIRROR_ENV_VAR: "1"}
+
+    message = cost_mirror_guard_message(LIVE_URL_DSN, environ=environ)
+    assert message is not None
+    assert "wikimind_live_l3" in message
+    assert cost_mirror_guard_message(LIVE_KV_DSN, environ=environ) is not None
+    assert cost_mirror_guard_message(SAFE_DSN, environ=environ) is None
+    assert cost_mirror_guard_message(LIVE_URL_DSN, environ={}) is None
+    assert cost_mirror_guard_message(LIVE_URL_DSN, force=True, environ=environ) is None
+
+
+def test_guard_message_sees_settings_loaded_from_dotenv(monkeypatch, tmp_path) -> None:
+    """The mirror flag may come from .env, which is loaded before the guard decides."""
+
+    monkeypatch.chdir(tmp_path)
+    for name in ("WIKIMIND_DB", "PGPASSWORD", "WIKIMIND_ENV_FILE", COST_MIRROR_ENV_VAR):
+        monkeypatch.setenv(name, "")
+    (tmp_path / ".env").write_text(
+        f"WIKIMIND_DB={LIVE_URL_DSN}\n{COST_MIRROR_ENV_VAR}=1\n", encoding="utf-8"
+    )
+
+    message = cost_mirror_guard_message()
+
+    assert message is not None
+    assert "wikimind_live_l3" in message
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason=(
+        "root cli.py guard only inspects WIKIMIND_DB; the P6 report carries the "
+        "follow-up patch to pass the effective --dsn"
+    ),
+)
+def test_root_guard_ignores_an_explicit_dsn(monkeypatch, tmp_path) -> None:
+    import sys
+
+    monkeypatch.chdir(tmp_path)
+    for name in ("WIKIMIND_DB", "PGPASSWORD", "WIKIMIND_ENV_FILE"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv(COST_MIRROR_ENV_VAR, "1")
+    monkeypatch.setattr(sys, "argv", ["wikimind", "ask", "--dsn", LIVE_URL_DSN, "q?"])
+
+    assert root_cli.cost_mirror_guard_message(force=False) is not None

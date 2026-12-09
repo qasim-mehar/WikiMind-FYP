@@ -107,6 +107,59 @@ def test_load_dotenv_handles_bom_empty_env_and_inline_comments(monkeypatch, tmp_
     assert os.environ[OPENROUTER_API_KEY_ENV] == "dotenv-openrouter"
 
 
+def test_load_dotenv_honours_wikimind_env_file(monkeypatch, tmp_path) -> None:
+    env_file = tmp_path / "custom.env"
+    env_file.write_text("GEMINI_API_KEY=custom\n", encoding="utf-8")
+    monkeypatch.setenv("WIKIMIND_ENV_FILE", str(env_file))
+    monkeypatch.setenv(GEMINI_API_KEY_ENV, "")
+
+    assert load_dotenv() is True
+    assert os.environ[GEMINI_API_KEY_ENV] == "custom"
+
+
+def test_public_loaders_share_one_parser(monkeypatch, tmp_path) -> None:
+    from wikimind.config import load_dotenv as config_load_dotenv
+
+    first = tmp_path / "first.env"
+    first.write_text('export GEMINI_API_KEY="quoted # kept"\n', encoding="utf-8")
+    second = tmp_path / "second.env"
+    second.write_text("OPENROUTER_API_KEY=bare # dropped\n", encoding="utf-8")
+    monkeypatch.setenv(GEMINI_API_KEY_ENV, "")
+    monkeypatch.setenv(OPENROUTER_API_KEY_ENV, "")
+
+    # Each wrapper actually parses its own file (no earlier call pre-fills both).
+    assert load_dotenv(first) is True
+    assert os.environ[GEMINI_API_KEY_ENV] == "quoted # kept"
+
+    assert config_load_dotenv(second) == second
+    assert os.environ[OPENROUTER_API_KEY_ENV] == "bare"
+
+
+def test_redact_masks_dsn_password_through_the_shared_implementation() -> None:
+    result = redact("postgresql://alice:hunter2@localhost:5432/wiki")
+    assert "hunter2" not in result
+    assert "alice:[REDACTED]@localhost" in result
+
+
+def test_redact_secret_keeps_short_suffix() -> None:
+    from wikimind.llm.secrets import redact_secret
+
+    assert redact_secret("abcdefgh", keep=4) == "***efgh"
+    assert redact_secret(None) == ""
+
+
+def test_redact_keeps_jsonl_cost_line_parseable() -> None:
+    import json
+
+    line = json.dumps({"call_site": "l1.password=SENTINEL", "meta": {"password": "SENTINEL2"}})
+    redacted = redact_secrets(line)
+    assert "SENTINEL" not in redacted
+    assert json.loads(redacted) == {
+        "call_site": "l1.password=[REDACTED]",
+        "meta": {"password": "[REDACTED]"},
+    }
+
+
 def test_keys_never_appear_in_logs_or_raised_errors(monkeypatch, caplog) -> None:
     key = "AIza" + "L" * 30
     monkeypatch.setenv(GEMINI_API_KEY_ENV, key)
