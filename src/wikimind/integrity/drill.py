@@ -45,7 +45,7 @@ from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
 from wikimind.compile.ids import citation_node_slug
-from wikimind.db.connection import with_dbname
+from wikimind.db.connection import database_name, with_dbname
 from wikimind.db.locks import with_writer_lock
 from wikimind.db.migrations import run_migrations
 from wikimind.db.reset import TEMPLATE_DATABASE, template_exists
@@ -164,6 +164,7 @@ DRILLS: tuple[DrillSpec, ...] = (
             "must be excluded on both pages while keeper claims stay."
         ),
         keeper_documents=("keeper",),
+        mode="retracted",
         claims=(
             OracleClaim(
                 key="r1",
@@ -916,7 +917,7 @@ def create_sandbox_database(base_dsn: str) -> str:
 
 
 def drop_sandbox_database(base_dsn: str, dsn: str) -> None:
-    name = dsn.rsplit("/", 1)[-1].split("?")[0]
+    name = database_name(dsn)
     with _admin_connection(base_dsn) as admin:
         admin.execute(
             "SELECT pg_terminate_backend(pid) FROM pg_stat_activity "

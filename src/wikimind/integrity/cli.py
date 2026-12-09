@@ -16,7 +16,7 @@ import typer
 from psycopg.rows import dict_row
 
 from wikimind.config import get_settings, redact
-from wikimind.db.connection import connect
+from wikimind.db.connection import connect, database_name
 
 from .answers import AnswerDocument, load_answer_document, verify_answer
 from .checks import check_provenance
@@ -288,7 +288,7 @@ def drill_command(
                     f"{drill.name}/{claim.key}: expected {claim.expected}, got {claim.actual}"
                 )
     if keep_db:
-        report.warning(f"sandbox database kept: {sandbox.rsplit('/', 1)[-1]}")
+        report.warning(f"sandbox database kept: {database_name(sandbox)}")
     report.rows = [drill.to_dict() for drill in suite.all_drills]
     _finish(report, as_json, show_rows=False)
 

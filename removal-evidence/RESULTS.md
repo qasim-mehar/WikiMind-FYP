@@ -1,34 +1,48 @@
 # Recorded results
 
-## Drill suite -- first full run (before the oracle was extended)
+Captured 2026-12-09 against the sandbox PostgreSQL 18 + pgvector cluster
+(`postgresql://wikimind@127.0.0.1:54322/postgres`). No API keys, no network, no
+LLM calls.
 
-Captured from `run_drills_in_sandbox(...)` on the sandbox database, before 8
-additional oracle claims were added to strengthen coverage:
+## Drill suite (`drill-results.json`)
 
-```text
-low-shared-support m6= 0 leaks= 0 wrong= 0 residual= 0 paraphrase= 0 rerendered= 1 edges= 1 ledger_ok= True removal_ok= True
-medium-multi-page  m6= 0 leaks= 0 wrong= 0 residual= 0 paraphrase= 0 rerendered= 2 edges= 2 ledger_ok= True removal_ok= True
-high-hub           m6= 0 leaks= 0 wrong= 0 residual= 0 paraphrase= 0 rerendered= 4 edges= 4 ledger_ok= True removal_ok= True
-paraphrase-trap    m6= 0 leaks= 0 wrong= 0 residual= 0 paraphrase= 1 rerendered= 2 edges= 2 ledger_ok= True removal_ok= True
-edge-provenance    m6= 0 leaks= 0 wrong= 0 residual= 0 paraphrase= 0 rerendered= 2 edges= 2 ledger_ok= True removal_ok= True
-fresh-post-repair  m6= 0 leaks= 0 wrong= 0 residual= 0 paraphrase= 1 rerendered= 2 edges= 2 ledger_ok= True removal_ok= True
-M6 total: 0 claims: 30
-```
+Command: `wikimind integrity drill --dsn "$WIKIMIND_DB" --json --seed 0`
 
-## Final state (after extending the oracle)
+| Drill | Connectivity | Mode | Oracle claims | M6 | Leaks | Wrongly deleted | Paraphrases detected | Pages re-rendered | Edges deleted |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| low-shared-support | low | tombstone | 5 | 0 | 0 | 0 | 0 | 1 | 1 |
+| medium-multi-page | medium | retracted | 8 | 0 | 0 | 0 | 0 | 2 | 2 |
+| high-hub | high | tombstone | 8 | 0 | 0 | 0 | 0 | 4 | 4 |
+| paraphrase-trap | medium | tombstone | 6 | 0 | 0 | 0 | 1 | 2 | 2 |
+| edge-provenance | medium | tombstone | 5 | 0 | 0 | 0 | 0 | 2 | 3 |
+| fresh-post-repair | medium | tombstone | 6 | 0 | 0 | 0 | 1 | 2 | 2 |
 
-- `tests/test_integrity_drill.py`: 12 passed (includes `test_drill_suite_scores_zero_m6`
-  asserting M6 = 0 over every drill including the fresh one, and
-  `test_drill_fails_loudly_when_rederivation_is_disabled` asserting M6 > 0 when the
-  repair is disabled -- the oracle can fail).
+**M6 total: 0** (38 oracle claims across 6 drills, including the fresh drill
+authored after the repairs). Every drill reports `ledger_ok = true` and
+`removal_ok = true`. `llm_calls = 0`, `shadow_cost_usd = 0.0`.
+
+## Negative control (`drill-negative-control.json`)
+
+Re-derivation disabled (`materialize_version` returns `unchanged`,
+`_prune_edge_provenance` is a no-op), five core drills:
+
+| Drill | M6 | Leaks |
+| --- | ---: | ---: |
+| low-shared-support | 2 | 2 |
+| medium-multi-page | 3 | 3 |
+| high-hub | 4 | 4 |
+| paraphrase-trap | 4 | 4 |
+| edge-provenance | 4 | 4 |
+
+**M6 total: 20.** The oracle is not tautological: when the repair is removed,
+the drills fail loudly with the exact leaked claims.
+
+## Test verification
+
 - `tests/test_integrity_removal*.py`, `test_integrity_ledger*.py`,
-  `test_integrity_drill.py`, `test_integrity_cli.py`, `test_integrity_checks.py`,
-  `test_integrity_contradictions.py`, `test_integrity_events_jobs.py`,
-  `test_chat_promote.py`, `test_render_versions.py`: 107 passed.
-- Full suite with the sandbox database: all 786 tests passed (502 no-DB + 284 DB).
-  After that run only formatting and two removal tests were added; the removal
-  file was re-run green (15 passed).
-- No LLM calls and no cost in any drill: `llm_calls = 0`, `shadow_cost_usd = 0.0`.
+  `test_integrity_drill.py`: 48 passed.
+- Full suite on the sandbox database: 788 passed (DB-backed and no-DB).
+- `ruff check .` and `ruff format --check .`: clean.
 
 ## Regeneration
 
