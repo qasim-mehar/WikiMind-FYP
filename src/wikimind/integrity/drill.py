@@ -66,7 +66,12 @@ REMOVED_DOCUMENT = "removed"
 
 @dataclass(frozen=True, slots=True)
 class OracleClaim:
-    """One hand-authored expectation.  ``document`` is a seed key."""
+    """One hand-authored expectation.  ``document`` is a seed key.
+
+    ``twin`` names the independent keeper claim that carries the same
+    assertion for a ``shared`` expectation: the assertion must survive
+    through that claim, not merely through leftover text.
+    """
 
     key: str
     text: str
@@ -74,6 +79,7 @@ class OracleClaim:
     pages: tuple[str, ...]
     expected: str
     note: str = ""
+    twin: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -124,6 +130,7 @@ DRILLS: tuple[DrillSpec, ...] = (
                 pages=("p1",),
                 expected=EXPECTED_SHARED,
                 note="removed claim, but the keeper asserts the same sentence",
+                twin="k-twin",
             ),
             OracleClaim(
                 key="k-twin",
@@ -214,6 +221,7 @@ DRILLS: tuple[DrillSpec, ...] = (
                 document=REMOVED_DOCUMENT,
                 pages=("p2",),
                 expected=EXPECTED_SHARED,
+                twin="k4t",
             ),
             OracleClaim(
                 key="k4t",
@@ -413,6 +421,7 @@ FRESH_DRILL = DrillSpec(
             document=REMOVED_DOCUMENT,
             pages=("p1",),
             expected=EXPECTED_SHARED,
+            twin="k-twin",
         ),
         OracleClaim(
             key="k-twin",
@@ -476,13 +485,30 @@ def _sha(text: str) -> str:
 def seed_drill(
     conn: psycopg.Connection, spec: DrillSpec, *, seed: int = 0, nonce: str = "sandbox"
 ) -> DrillContext:
-    """Build the graph for one drill, deterministically from (spec, seed, nonce)."""
+    """Build the graph for one drill, deterministically from (spec, seed, nonce).
+
+    Every mutation runs under the canonical per-project writer lock.
+    """
 
     project_id = uuid5(DRILL_NAMESPACE, f"project:{spec.name}:{seed}:{nonce}")
-    conn.execute(
+    with with_writer_lock(project_id, conn):
+        return _seed_drill_rows(conn, spec, project_id, seed=seed, nonce=nonce)
+
+
+def _seed_drill_rows(
+    conn: psycopg.Connection,
+    spec: DrillSpec,
+    project_id: UUID,
+    *,
+    seed: int,
+    nonce: str,
+) -> DrillContext:
+    inserted = conn.execute(
         "INSERT INTO projects (id, name) VALUES (%s, %s) ON CONFLICT (id) DO NOTHING",
         (str(project_id), f"drill-{spec.name}-{seed}-{nonce}"),
-    )
+    ).rowcount
+    if not inserted:
+        raise ValueError(f"drill project {project_id} was already seeded; use a different nonce")
     document_ids: dict[str, UUID] = {}
     citation_ids: dict[str, UUID] = {}
     channel_ids: dict[str, str] = {}
@@ -626,16 +652,15 @@ def seed_drill(
             (str(project_id), str(keeper_edge), str(claim_ids["k1"])),
         )
 
-    with with_writer_lock(project_id, conn):
-        for page_key in sorted(page_ids):
-            entries = [
-                (page_ids[page_key], claim_ids[claim.key])
-                for claim in spec.claims
-                if page_key in claim.pages
-            ]
-            append_ledger_batch(conn, project_id, page_ids[page_key], entries)
-        for page_key in sorted(page_ids):
-            materialize_version(conn, project_id, page_ids[page_key])
+    for page_key in sorted(page_ids):
+        entries = [
+            (page_ids[page_key], claim_ids[claim.key])
+            for claim in spec.claims
+            if page_key in claim.pages
+        ]
+        append_ledger_batch(conn, project_id, page_ids[page_key], entries)
+    for page_key in sorted(page_ids):
+        materialize_version(conn, project_id, page_ids[page_key])
 
     initial_versions = {
         page_key: int(
@@ -689,6 +714,7 @@ class DrillResult:
     m6: int = 0
     residual_leaks: int = 0
     paraphrase_detected: int = 0
+    paraphrase_false_positives: int = 0
     pages_rederived: int = 0
     edges_deleted: int = 0
     excluded_claims: int = 0
@@ -710,6 +736,7 @@ class DrillResult:
             "m6": self.m6,
             "residual_leaks": self.residual_leaks,
             "paraphrase_detected": self.paraphrase_detected,
+            "paraphrase_false_positives": self.paraphrase_false_positives,
             "pages_rederived": self.pages_rederived,
             "edges_deleted": self.edges_deleted,
             "excluded_claims": self.excluded_claims,
@@ -771,6 +798,19 @@ class DrillSuiteResult:
         }
 
 
+def _claim_supported(conn: psycopg.Connection, project_id: UUID, claim_id: UUID) -> bool:
+    """Whether the claim still supports something: an edge source or an active ledger block."""
+
+    row = conn.execute(
+        "SELECT EXISTS (SELECT 1 FROM edge_sources WHERE project_id = %s AND claim_id = %s) "
+        "OR EXISTS (SELECT 1 FROM ledger_blocks b JOIN nodes n ON n.id = b.node_id "
+        "AND n.project_id = b.project_id WHERE b.project_id = %s AND b.claim_id = %s "
+        "AND n.status = 'active') AS supported",
+        (str(project_id), str(claim_id), str(project_id), str(claim_id)),
+    ).fetchone()
+    return bool(row["supported"])
+
+
 def _active_page_texts(conn: psycopg.Connection, project_id: UUID) -> dict[str, str]:
     rows = conn.execute(
         "SELECT n.id::text AS id, v.rendered_text AS text "
@@ -805,7 +845,13 @@ def run_drill(
         if claim.document == REMOVED_DOCUMENT
     ]
     paraphrases = find_paraphrase_leaks(conn, context.project_id, removed_texts)
-    paraphrase_pages = {leak.node_id for leak in paraphrases}
+    paraphrase_pages = {leak.node_id for leak in paraphrases if leak.kind == "paraphrase"}
+    expected_leak_pages = {
+        str(context.page_ids[page])
+        for claim in spec.claims
+        if claim.expected == EXPECTED_LEAK
+        for page in claim.pages
+    }
 
     scan = scan_leaks(conn, context.project_id)
     ledger = verify_ledger(conn, context.project_id)
@@ -815,7 +861,8 @@ def run_drill(
         connectivity=spec.connectivity,
         mode=spec.mode,
         residual_leaks=int(scan.counts.get("leaks.total", 0)),
-        paraphrase_detected=len(paraphrases),
+        paraphrase_detected=len(paraphrase_pages),
+        paraphrase_false_positives=len(paraphrase_pages - expected_leak_pages),
         excluded_claims=len(excluded),
         edges_deleted=int(report.counts.get("edges.deleted", 0)),
         ledger_ok=ledger.ok,
@@ -829,12 +876,26 @@ def run_drill(
         claim_id = context.claim_ids[claim.key]
         visible = bool(claim.text) and claim.text in joined
         is_excluded = str(claim_id) in excluded
+        supported = _claim_supported(conn, context.project_id, claim_id)
         if claim.expected == EXPECTED_SURVIVE:
-            ok = visible and not is_excluded
-            actual = "survive" if ok else ("excluded" if is_excluded else "not-visible")
+            ok = visible and supported and not is_excluded
+            actual = (
+                "survive"
+                if ok
+                else f"visible={visible},supported={supported},excluded={is_excluded}"
+            )
         elif claim.expected == EXPECTED_SHARED:
-            ok = visible and is_excluded
-            actual = "shared" if ok else f"visible={visible},excluded={is_excluded}"
+            # The assertion must survive through the independent twin, not
+            # merely through leftover text.
+            twin_supported = bool(claim.twin) and _claim_supported(
+                conn, context.project_id, context.claim_ids[claim.twin]
+            )
+            ok = visible and is_excluded and twin_supported
+            actual = (
+                "shared"
+                if ok
+                else f"visible={visible},excluded={is_excluded},twin_supported={twin_supported}"
+            )
         elif claim.expected == EXPECTED_EXCLUDED:
             ok = (not visible) and is_excluded
             actual = "excluded" if ok else f"visible={visible},excluded={is_excluded}"

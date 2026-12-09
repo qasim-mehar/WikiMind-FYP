@@ -162,6 +162,66 @@ def test_restore_takes_the_writer_lock(test_dsn: str, monkeypatch) -> None:  # t
         conn.close()
 
 
+def test_restore_reactivates_a_page_left_stale_by_a_later_removal(test_dsn: str) -> None:
+    conn = _connect(test_dsn)
+    try:
+        project = seed_project(conn, "restore-cross-manifest")
+        document_a, _ = _seed_plain_reference_for_test(conn, project, "6" * 64)
+        document_b, _ = _seed_plain_reference_for_test(conn, project, "7" * 64)
+        page = conn.execute(
+            "INSERT INTO nodes (project_id, slug, node_type) "
+            "VALUES (%s, 'cross-manifest-page', 'entity') RETURNING id",
+            (str(project),),
+        ).fetchone()["id"]
+        version = conn.execute(
+            "INSERT INTO node_versions (project_id, node_id, version, rendered_text) "
+            "VALUES (%s, %s, 1, 'page [entity]') RETURNING id",
+            (str(project), str(page)),
+        ).fetchone()
+        conn.execute(
+            "UPDATE nodes SET current_version_id = %s WHERE id = %s",
+            (str(version["id"]), str(page)),
+        )
+        for document in (document_a, document_b):
+            conn.execute(
+                "INSERT INTO node_sources (project_id, node_id, document_id) VALUES (%s, %s, %s)",
+                (str(project), str(page), str(document)),
+            )
+
+        assert remove_document(conn, project, "6" * 64, "tombstone").counts["removals.done"] == 1
+        assert (
+            conn.execute("SELECT status FROM nodes WHERE id = %s", (str(page),)).fetchone()[
+                "status"
+            ]
+            == "active"
+        )
+        assert remove_document(conn, project, "7" * 64, "tombstone").counts["removals.done"] == 1
+        assert (
+            conn.execute("SELECT status FROM nodes WHERE id = %s", (str(page),)).fetchone()[
+                "status"
+            ]
+            == "stale"
+        )
+
+        # Restoring A brings back a source for the page; it must not stay stale
+        # just because B's manifest was the one that marked it.
+        assert restore_document(conn, project, "6" * 64).counts["restores.done"] == 1
+        assert (
+            conn.execute("SELECT status FROM nodes WHERE id = %s", (str(page),)).fetchone()[
+                "status"
+            ]
+            == "active"
+        )
+    finally:
+        conn.close()
+
+
+def _seed_plain_reference_for_test(conn, project, sha):  # type: ignore[no-untyped-def]
+    from test_integrity_removal import _seed_plain_reference
+
+    return _seed_plain_reference(conn, project, sha)
+
+
 def test_restore_reactivates_pages_marked_stale(test_dsn: str) -> None:
     conn = _connect(test_dsn)
     try:

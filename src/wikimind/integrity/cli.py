@@ -197,6 +197,10 @@ def remove_command(
         report = remove_document(conn, project_id, target, mode)
     except psycopg.Error as exc:
         _db_error(exc)
+    except RuntimeError as exc:
+        # A rolled-back invariant assertion (e.g. the duplicate post-condition).
+        typer.echo(f"error: {redact(str(exc))}", err=True)
+        raise typer.Exit(2) from exc
     finally:
         conn.close()
     _finish(report, as_json)

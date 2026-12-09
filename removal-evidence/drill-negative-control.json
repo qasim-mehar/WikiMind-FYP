@@ -56,10 +56,11 @@
       "name": "low-shared-support",
       "pages_rederived": 0,
       "paraphrase_detected": 0,
+      "paraphrase_false_positives": 0,
       "removal_ok": true,
       "residual_leaks": 0,
       "shadow_cost_usd": 0.0,
-      "wall_time_s": 0.0601,
+      "wall_time_s": 0.4097,
       "wrongly_deleted": 0
     },
     {
@@ -137,14 +138,15 @@
       "ledger_ok": true,
       "llm_calls": 0,
       "m6": 3,
-      "mode": "tombstone",
+      "mode": "retracted",
       "name": "medium-multi-page",
       "pages_rederived": 0,
       "paraphrase_detected": 0,
+      "paraphrase_false_positives": 0,
       "removal_ok": true,
       "residual_leaks": 0,
       "shadow_cost_usd": 0.0,
-      "wall_time_s": 0.0864,
+      "wall_time_s": 0.338,
       "wrongly_deleted": 0
     },
     {
@@ -226,10 +228,11 @@
       "name": "high-hub",
       "pages_rederived": 0,
       "paraphrase_detected": 0,
+      "paraphrase_false_positives": 0,
       "removal_ok": true,
       "residual_leaks": 0,
       "shadow_cost_usd": 0.0,
-      "wall_time_s": 0.0981,
+      "wall_time_s": 0.4625,
       "wrongly_deleted": 0
     },
     {
@@ -295,10 +298,11 @@
       "name": "paraphrase-trap",
       "pages_rederived": 0,
       "paraphrase_detected": 0,
+      "paraphrase_false_positives": 0,
       "removal_ok": true,
       "residual_leaks": 0,
       "shadow_cost_usd": 0.0,
-      "wall_time_s": 0.0599,
+      "wall_time_s": 0.3116,
       "wrongly_deleted": 0
     },
     {
@@ -356,10 +360,11 @@
       "name": "edge-provenance",
       "pages_rederived": 0,
       "paraphrase_detected": 0,
+      "paraphrase_false_positives": 0,
       "removal_ok": false,
       "residual_leaks": 1,
       "shadow_cost_usd": 0.0,
-      "wall_time_s": 0.0514,
+      "wall_time_s": 0.3037,
       "wrongly_deleted": 0
     }
   ],

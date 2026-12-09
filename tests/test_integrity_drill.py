@@ -4,6 +4,9 @@ from __future__ import annotations
 
 import json
 
+import psycopg
+import pytest
+from psycopg.rows import dict_row
 from typer.testing import CliRunner
 
 import wikimind.integrity.removal as removal_module
@@ -16,6 +19,7 @@ from wikimind.integrity.drill import (
     EXPECTED_SURVIVE,
     FRESH_DRILL,
     run_drills,
+    seed_drill,
 )
 
 
@@ -64,6 +68,18 @@ def test_drill_suite_scores_zero_m6(test_dsn: str) -> None:
     # No LLM calls: removal and the oracle are deterministic.
     assert suite.llm_calls == 0
     assert suite.shadow_cost_usd == 0.0
+
+
+def test_drill_reports_no_paraphrase_false_positives(test_dsn: str) -> None:
+    suite = run_drills(test_dsn, seed=9, nonce="no-false-positives")
+    assert all(drill.paraphrase_false_positives == 0 for drill in suite.all_drills)
+
+
+def test_seed_drill_refuses_to_reuse_a_nonce(test_dsn: str) -> None:
+    with psycopg.connect(test_dsn, row_factory=dict_row, autocommit=True) as conn:
+        seed_drill(conn, DRILLS[0], nonce="duplicate-nonce")
+        with pytest.raises(ValueError, match="already seeded"):
+            seed_drill(conn, DRILLS[0], nonce="duplicate-nonce")
 
 
 def test_drill_is_deterministic_given_the_seed(test_dsn: str) -> None:

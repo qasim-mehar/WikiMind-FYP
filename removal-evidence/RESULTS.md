@@ -19,7 +19,8 @@ Command: `wikimind integrity drill --dsn "$WIKIMIND_DB" --json --seed 0`
 
 **M6 total: 0** (38 oracle claims across 6 drills, including the fresh drill
 authored after the repairs). Every drill reports `ledger_ok = true` and
-`removal_ok = true`. `llm_calls = 0`, `shadow_cost_usd = 0.0`.
+`removal_ok = true`, and zero paraphrase false positives. `llm_calls = 0`,
+`shadow_cost_usd = 0.0`.
 
 ## Negative control (`drill-negative-control.json`)
 
@@ -40,8 +41,8 @@ the drills fail loudly with the exact leaked claims.
 ## Test verification
 
 - `tests/test_integrity_removal*.py`, `test_integrity_ledger*.py`,
-  `test_integrity_drill.py`: 48 passed.
-- Full suite on the sandbox database: 788 passed (DB-backed and no-DB).
+  `test_integrity_drill.py`: 58 passed.
+- Full suite on the sandbox database: 798 passed (DB-backed and no-DB).
 - `ruff check .` and `ruff format --check .`: clean.
 
 ## Regeneration

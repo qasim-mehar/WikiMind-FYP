@@ -57,7 +57,7 @@ from psycopg.rows import dict_row
 from wikimind.db.connection import connect
 from wikimind.db.locks import with_writer_lock
 
-from .events import UNIT_COMMITTED
+from .events import REMOVAL_COMPLETED, UNIT_COMMITTED
 from .ids import ZERO_UUID, batch_fingerprint, ledger_block_uuid
 from .model import IntegrityReport
 
@@ -363,28 +363,19 @@ def _check_unmanaged(
     )
 
 
-def _predecessor_candidates(chain: Sequence[LedgerBlock], first: LedgerBlock) -> list[str]:
-    """Ids the chain tip could have had when ``first`` was written.
-
-    Unmanaged rows may occupy lower positions, so the canonical chain need not
-    start at position 0.  The writer links to the row with the greatest
-    position at write time; if several rows share that position the writer's
-    ``ORDER BY position DESC LIMIT 1`` had no tie-break, so every candidate is
-    accepted for the first block only.
-    """
-
-    earlier = [block for block in chain if block.position < first.position]
-    if not earlier:
-        return [ZERO_UUID]
-    tip = max(block.position for block in earlier)
-    return sorted({block.id for block in earlier if block.position == tip})
-
-
 def verify_chain(blocks: Sequence[LedgerBlock]) -> IntegrityReport:
     """Verify one or more project chains.  Pure; no database access.
 
     The canonical (version-8) chain is verified strictly.  Unmanaged rows are
     reported as warnings after structural checks; see the module docstring.
+
+    Because ``_next_position`` allocates ``MAX(position)+1`` across *all* rows,
+    an unmanaged row can sit above the canonical tip and the next canonical
+    block legitimately links to it.  Each canonical block is therefore checked
+    against every id stored at the greatest lower position (the writer's
+    ``ORDER BY position DESC LIMIT 1`` has no tie-break), and a position gap
+    only fails when a position between two canonical blocks is empty -- a
+    position filled by an unmanaged row is not a gap.
     """
 
     report = IntegrityReport("ledger")
@@ -405,23 +396,33 @@ def verify_chain(blocks: Sequence[LedgerBlock]) -> IntegrityReport:
         report.count("canonical_blocks", len(canonical))
         report.count("derived_blocks", derived)
         report.count("claim_blocks", claims)
+        by_position: dict[int, list[str]] = {}
+        for block in chain:
+            by_position.setdefault(block.position, []).append(block.id)
         broken = False
         if canonical:
-            predecessors = _predecessor_candidates(chain, canonical[0])
             for index, block in enumerate(canonical):
-                if index and block.position != canonical[index - 1].position + 1:
-                    report.finding(
-                        f"project {project_id}: broken at block {index} "
-                        f"(position {block.position}): non-contiguous position"
-                    )
-                    broken = True
-                    break
+                if index:
+                    missing = [
+                        position
+                        for position in range(canonical[index - 1].position + 1, block.position)
+                        if position not in by_position
+                    ]
+                    if missing:
+                        report.finding(
+                            f"project {project_id}: broken at block {index} "
+                            f"(position {block.position}): non-contiguous position "
+                            f"(missing {missing[:5]})"
+                        )
+                        broken = True
+                        break
+                earlier = [position for position in by_position if position < block.position]
+                candidates = [ZERO_UUID] if not earlier else sorted(by_position[max(earlier)])
                 digest = (
                     batch_fingerprint(project_id, block.node_id, _anchor_members(canonical, index))
                     if block.block_type == "derived"
                     else ""
                 )
-                candidates = predecessors if index == 0 else [canonical[index - 1].id]
                 expected = {
                     str(
                         ledger_block_uuid(
@@ -473,6 +474,10 @@ def _mark_broken(report: IntegrityReport, project_id: str) -> None:
                 row["status"] = "broken"
                 report.count("valid_chains", -1)
                 report.count("broken_chains", 1)
+            elif row["status"] == "unmanaged":
+                row["status"] = "broken"
+                report.count("unmanaged_only_chains", -1)
+                report.count("broken_chains", 1)
             return
     # HF3: an event may reference blocks of a project whose chain rows are
     # entirely gone.  Keep the JSON report self-consistent by recording an
@@ -497,10 +502,12 @@ def verify_event_references(
     report: IntegrityReport,
     project_id: UUID | str | None = None,
 ) -> IntegrityReport:
-    """Cross-check UNIT_COMMITTED block ids against the stored chain.
+    """Cross-check event-referenced block ids against the stored chain.
 
-    Events outlive the chain on a tail-only tamper: the referenced ids are
-    absent while the surviving positions are still contiguous.
+    Both ``UNIT_COMMITTED`` (compile batches) and ``REMOVAL_COMPLETED``
+    (removal anchors) carry ``ledger_block_ids``.  Events outlive the chain on
+    a tail-only tamper: the referenced ids are absent while the surviving
+    positions are still contiguous.
     """
 
     known: dict[str, dict[str, int]] = {}
@@ -516,15 +523,17 @@ def verify_event_references(
         elif block.position == current:
             terminal_ids.setdefault(pid, set()).add(block.id)
 
+    event_kinds = (UNIT_COMMITTED, REMOVAL_COMPLETED)
     if project_id is None:
         rows = conn.execute(
-            "SELECT project_id, data FROM events WHERE kind = %s ORDER BY id",
-            (UNIT_COMMITTED,),
+            "SELECT project_id, data FROM events WHERE kind = ANY(%s) ORDER BY id",
+            (list(event_kinds),),
         ).fetchall()
     else:
         rows = conn.execute(
-            "SELECT project_id, data FROM events WHERE kind = %s AND project_id = %s ORDER BY id",
-            (UNIT_COMMITTED, str(project_id)),
+            "SELECT project_id, data FROM events WHERE kind = ANY(%s) "
+            "AND project_id = %s ORDER BY id",
+            (list(event_kinds), str(project_id)),
         ).fetchall()
 
     referenced_ids: dict[str, set[str]] = {}

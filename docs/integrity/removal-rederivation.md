@@ -96,9 +96,13 @@ The verifier now partitions each project's rows:
   reported as a warning. They are explicitly **not** hash-chained.
 
 This keeps tampering detectable: a modified canonical row keeps its version-8
-shape and fails the hash check; a deleted canonical row leaves a position gap
-among canonical rows; a truncated tail is still caught by the `UNIT_COMMITTED`
-event cross-check.
+shape and fails the hash check; a deleted canonical row leaves an empty
+position (a position filled by an unmanaged row is not a gap); a truncated
+tail is still caught by the event cross-check, which reads both
+`UNIT_COMMITTED` and `REMOVAL_COMPLETED` block ids. Because the writer's
+`ORDER BY position DESC LIMIT 1` has no tie-break, each canonical block is
+verified against every id stored at the greatest lower position, not just the
+previous canonical block.
 
 **Recommended cross-lane fix (not editable from this lane):** route
 `chat/promote.py::_apply_synthesis_locked` through
@@ -121,9 +125,12 @@ are outside this lane).
   `stale`;
 - re-materialises the affected pages and emits `integrity.document_restored`.
 
-Conflict-safe inserts (`ON CONFLICT DO NOTHING`) mean a partially restored or
-repeated restore is idempotent; the event reports how many rows were actually
-restored.
+Replay is guarded row by row: an edge is only re-inserted when both endpoints
+still exist, and a re-derived page that was hard-deleted meanwhile is skipped
+and counted instead of raising. Conflict-safe inserts (`ON CONFLICT DO
+NOTHING`) tolerate a second restore attempt, but `restore_document` itself
+refuses when the document is already active, so it is not retryable after a
+partial restore; the event payload reports requested vs restored rows.
 
 ## 5. Leak scan
 
@@ -170,7 +177,16 @@ unless `--keep-db`.
   documents makes both look archived. A claim is never excluded while any
   support document still has an active citation node, but a merge can
   over-classify. Fixing it needs a primary-document notion in `node_sources`
-  (schema change).
+  (schema change). A document with more than one citation node is refused by
+  removal rather than half-removed.
+- **Restore is manifest-order dependent** when several documents were removed
+  from the same edges. Each restore replays only its own latest manifest; if
+  another still-removed document's manifest deleted an edge in between, that
+  provenance row is skipped and cannot be recovered by restoring the first
+  document later. Restoring in reverse removal order is correct.
+- **Paraphrase heuristic evasion.** Synonyms, hyphenation and short claims can
+  drop below the 80% token containment; the heuristic is advisory and
+  documented, and drill expectations pin its boundary.
 - **Slug/id reuse.** After duplicate deletion the `(project_id, slug)` row is
   gone, so a later compile could mint the same slug with a new id, against
   invariant 6. A `node_redirects` row cannot survive the node delete (FK

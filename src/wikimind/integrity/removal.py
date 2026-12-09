@@ -123,6 +123,25 @@ def resolve_document(conn: psycopg.Connection, project_id: UUID | str, target: s
     return next(iter(matches.values()))
 
 
+def _citation_node_ids(conn: psycopg.Connection, pid: str, document_id: str) -> list[str]:
+    """Every citation node that sources one document.
+
+    The L1 contract is one reference node per document.  A second citation
+    node (a merge artifact or a duplicate parse) makes a single-node removal
+    ambiguous: the other node would keep serving the document, and the support
+    overlay would keep calling it active.
+    """
+
+    rows = conn.execute(
+        "SELECT DISTINCT n.id::text AS id FROM node_sources s "
+        "JOIN nodes n ON n.id = s.node_id AND n.project_id = s.project_id "
+        "WHERE s.project_id = %s AND s.document_id = %s AND n.node_type = 'citation' "
+        "ORDER BY id",
+        (pid, document_id),
+    ).fetchall()
+    return [str(row["id"]) for row in rows]
+
+
 def _claim_ids(conn: psycopg.Connection, ref: DocumentRef) -> list[str]:
     """Every claim a node deletion would cascade away.
 
@@ -184,6 +203,21 @@ def _duplicate_blockers(
     ).fetchall()
     for row in edge_citers:
         blockers.append(f"active node {row['slug']} is connected by an edge")
+
+    # The node delete cascades EVERY claim anchored at it, including claims
+    # owned by another document (a merged citation node).  Deleting another
+    # paper's claim is never safe: refuse and let a human split the merge.
+    foreign_claims = conn.execute(
+        "SELECT c.id::text AS id, d.source_uri AS source_uri "
+        "FROM claims c JOIN documents d ON d.id = c.document_id AND d.project_id = c.project_id "
+        "WHERE c.project_id = %s AND c.citation_node_id = %s AND c.document_id <> %s "
+        "ORDER BY c.id",
+        (ref.project_id, ref.node_id, ref.document_id),
+    ).fetchall()
+    for row in foreign_claims:
+        blockers.append(
+            f"claim {row['id']} from another document ({row['source_uri']}) is anchored at the node"
+        )
 
     # The node delete cascades its claims, and edge_sources.claim_id cascades
     # with them.  An edge elsewhere that this cascade would leave with ZERO
@@ -313,13 +347,19 @@ def _content_tokens(text: str) -> set[str]:
 
 @dataclass(frozen=True, slots=True)
 class ParaphraseLeak:
-    """One active page whose rendered prose paraphrases a removed claim."""
+    """One page whose rendered prose still carries a removed claim.
+
+    ``kind`` is ``verbatim`` when the removed text is present word for word
+    (possibly legitimately, through a surviving twin claim) and
+    ``paraphrase`` when it is an unattributed rewording.
+    """
 
     node_id: str
     node_slug: str
     claim_id: str
     score: float
     matched_text: str
+    kind: str = "paraphrase"
 
 
 def find_paraphrase_leaks(
@@ -331,11 +371,14 @@ def find_paraphrase_leaks(
 
     Documented heuristic: a page leaks when it renders at least
     ``PARAPHRASE_CONTAINMENT`` (80%) of the content tokens of a removed claim
-    (stopwords dropped), the removed claim has at least
-    ``PARAPHRASE_MIN_TOKENS`` (4) content tokens, and the removed text is not
-    present verbatim (a verbatim leak is already counted by ``scan_leaks``).
-    This catches unattributed rewording; it deliberately does not try to judge
-    attribution, so a paraphrase is reported for a human, never auto-deleted.
+    (stopwords dropped) and the removed claim has at least
+    ``PARAPHRASE_MIN_TOKENS`` (4) content tokens.  A verbatim match scores 1.0
+    and is reported too: ``scan_leaks`` inspects provenance rows, not rendered
+    prose, so it does not necessarily catch verbatim text.  Active *and*
+    stale pages are scanned (QA only excludes archived/retracted nodes, so a
+    stale page is still answerable).  This catches unattributed rewording; it
+    deliberately does not try to judge attribution, so a paraphrase is
+    reported for a human, never auto-deleted.
     """
 
     pid = str(project_id)
@@ -349,7 +392,7 @@ def find_paraphrase_leaks(
     rows = conn.execute(
         "SELECT n.id::text AS node_id, n.slug AS slug, v.rendered_text AS text "
         "FROM nodes n JOIN node_versions v ON v.id = n.current_version_id "
-        "WHERE n.project_id = %s AND n.status = 'active' ORDER BY n.slug",
+        "WHERE n.project_id = %s AND n.status IN ('active', 'stale') ORDER BY n.slug",
         (pid,),
     ).fetchall()
     leaks: list[ParaphraseLeak] = []
@@ -357,10 +400,9 @@ def find_paraphrase_leaks(
         rendered = str(row["text"])
         page_tokens = _content_tokens(rendered)
         for claim_id, text, tokens in prepared:
-            if text and text in rendered:
-                continue  # verbatim leak, not a paraphrase
-            score = len(tokens & page_tokens) / len(tokens)
-            if score >= PARAPHRASE_CONTAINMENT:
+            verbatim = bool(text) and text in rendered
+            score = 1.0 if verbatim else len(tokens & page_tokens) / len(tokens)
+            if verbatim or score >= PARAPHRASE_CONTAINMENT:
                 leaks.append(
                     ParaphraseLeak(
                         node_id=str(row["node_id"]),
@@ -368,6 +410,7 @@ def find_paraphrase_leaks(
                         claim_id=claim_id,
                         score=round(score, 3),
                         matched_text=text,
+                        kind="verbatim" if verbatim else "paraphrase",
                     )
                 )
     return leaks
@@ -414,14 +457,17 @@ def _prune_edge_provenance(
     conn: psycopg.Connection,
     pid: str,
     excluded_ids: list[str],
+    all_excluded_ids: list[str],
     manifest: RederivationManifest,
 ) -> None:
     """Drop provenance rows of excluded claims; delete edges left unsourced.
 
     ``edge_sources.claim_id`` cascades with claims and an edge without any
-    provenance violates invariant 1, so an edge whose entire provenance is
-    excluded is deleted (recorded in the manifest for restore).  Edges that
-    keep at least one live source only lose the excluded rows.
+    *live* provenance violates invariant 1.  "Live" means not excluded by any
+    removal, not just this one: after a sequence of removals, an edge can be
+    left with only excluded claims from earlier removals.  Such an edge is
+    deleted (recorded in the manifest for restore).  Edges that keep at least
+    one live source only lose this document's excluded rows.
     """
 
     if not excluded_ids:
@@ -440,7 +486,7 @@ def _prune_edge_provenance(
             "SELECT count(*) AS n FROM edge_sources "
             "WHERE edge_id = %s::uuid AND project_id = %s "
             "AND claim_id <> ALL(%s::uuid[])",
-            (edge_id, pid, excluded_ids),
+            (edge_id, pid, all_excluded_ids),
         ).fetchone()["n"]
         if int(remaining) > 0:
             for claim_id in by_edge[edge_id]:
@@ -485,11 +531,14 @@ def _prune_node_sources(
     pid: str,
     ref: DocumentRef,
     manifest: RederivationManifest,
+    *,
+    job_id: UUID | str | None = None,
 ) -> None:
     """Remove the removed document's page-level provenance from active pages.
 
-    A page left with no source at all is marked ``stale`` (trust lifecycle),
-    never deleted: it may still carry supported content and a human decides.
+    A page left with no source at all is marked ``stale`` (trust lifecycle)
+    through a new immutable version (Ruling 14), never deleted: it may still
+    carry supported content and a human decides.
     """
 
     rows = conn.execute(
@@ -516,10 +565,7 @@ def _prune_node_sources(
             (pid, node_id),
         ).fetchone()["n"]
         if int(remaining) == 0 and str(row["node_type"]) != "memory":
-            conn.execute(
-                "UPDATE nodes SET status = 'stale' WHERE id = %s::uuid AND project_id = %s",
-                (node_id, pid),
-            )
+            _append_status_version(conn, pid, node_id, "stale", job_id=job_id)
             manifest.nodes_marked_stale.append(node_id)
 
 
@@ -768,6 +814,12 @@ def remove_document(
             return refuse(str(exc))
         if ref.status in REMOVED_STATUSES:
             return refuse(f"document {ref.sha256} is already {ref.status}")
+        citation_nodes = _citation_node_ids(conn, pid, ref.document_id)
+        if len(citation_nodes) > 1:
+            return refuse(
+                f"document {ref.sha256} has {len(citation_nodes)} citation nodes; "
+                "removal is ambiguous (one reference node per document is the L1 contract)"
+            )
 
         claim_ids = _claim_ids(conn, ref)
         block_ids: list[str] = []
@@ -782,6 +834,16 @@ def remove_document(
                     report.finding(f"duplicate removal refused: {blocker}")
                 return refuse(f"duplicate removal unsafe for {ref.sha256}")
 
+            # Edges that may lose provenance when the node's claims cascade.
+            at_risk = [
+                str(row["edge_id"])
+                for row in conn.execute(
+                    "SELECT DISTINCT e.id::text AS edge_id FROM edges e "
+                    "JOIN edge_sources es ON es.edge_id = e.id AND es.project_id = e.project_id "
+                    "WHERE e.project_id = %s AND es.claim_id = ANY(%s::uuid[]) ORDER BY edge_id",
+                    (pid, claim_ids),
+                ).fetchall()
+            ]
             deleted = conn.execute(
                 "DELETE FROM edges WHERE project_id = %s "
                 "AND (src_node = %s::uuid OR dst_node = %s::uuid)",
@@ -793,13 +855,15 @@ def remove_document(
                 (ref.node_id, pid),
             )
             report.set_count("nodes.deleted", 1)
-            # Post-condition: the cascade must never leave an edge without
-            # provenance (invariant 1).  Raising rolls the whole removal back.
+            # Post-condition scoped to the edges the cascade could touch: the
+            # guard above should have refused, so a non-zero count is a bug.
+            # Raising rolls the whole removal back.
             unsourced = conn.execute(
                 "SELECT count(*) AS n FROM edges e WHERE e.project_id = %s "
+                "AND e.id = ANY(%s::uuid[]) "
                 "AND NOT EXISTS (SELECT 1 FROM edge_sources s "
                 "WHERE s.edge_id = e.id AND s.project_id = e.project_id)",
-                (pid,),
+                (pid, at_risk),
             ).fetchone()["n"]
             if int(unsourced):
                 raise RuntimeError(
@@ -826,10 +890,10 @@ def remove_document(
             report.set_count("claims.excluded", len(excluded_of_doc))
             report.set_count("ledger.blocks_excluded", len(manifest.excluded_block_ids))
 
-            _prune_edge_provenance(conn, pid, excluded_of_doc, manifest)
+            _prune_edge_provenance(conn, pid, excluded_of_doc, sorted(excluded), manifest)
             report.set_count("edges.deleted", len(manifest.edges_deleted))
             report.set_count("edge_sources.deleted", len(manifest.edge_sources_deleted))
-            _prune_node_sources(conn, pid, ref, manifest)
+            _prune_node_sources(conn, pid, ref, manifest, job_id=job_id)
             report.set_count("node_sources.deleted", len(manifest.node_sources_deleted))
             report.set_count("nodes.marked_stale", len(manifest.nodes_marked_stale))
 
@@ -862,7 +926,7 @@ def remove_document(
             report.set_count("paraphrases.detected", paraphrase_count)
             for leak in paraphrases:
                 report.warning(
-                    f"paraphrase leak: page {leak.node_slug} paraphrases removed claim "
+                    f"{leak.kind} leak: page {leak.node_slug} still carries removed claim "
                     f"{leak.claim_id} (containment {leak.score})"
                 )
             contradictions = _contradictions_touched(conn, pid, claim_ids)
@@ -1003,11 +1067,15 @@ def restore_document(
         ).fetchone()
         manifest = (event["data"] if event is not None else {}) or {}
 
+        edges_requested = len(manifest.get("edges_deleted", []) or [])
         edges_restored = 0
         for edge in manifest.get("edges_deleted", []) or []:
             inserted = conn.execute(
                 "INSERT INTO edges (id, project_id, src_node, dst_node, edge_type, created_by_job) "
-                "VALUES (%s, %s, %s, %s, %s, %s) ON CONFLICT DO NOTHING",
+                "SELECT %s, %s, %s, %s, %s, %s "
+                "WHERE EXISTS (SELECT 1 FROM nodes WHERE id = %s::uuid AND project_id = %s) "
+                "AND EXISTS (SELECT 1 FROM nodes WHERE id = %s::uuid AND project_id = %s) "
+                "ON CONFLICT DO NOTHING",
                 (
                     edge["id"],
                     pid,
@@ -1015,6 +1083,10 @@ def restore_document(
                     edge["dst_node"],
                     edge["edge_type"],
                     edge.get("created_by_job"),
+                    edge["src_node"],
+                    pid,
+                    edge["dst_node"],
+                    pid,
                 ),
             ).rowcount
             edges_restored += int(inserted)
@@ -1060,30 +1132,41 @@ def restore_document(
         _append_status_version(conn, project_id, ref.node_id, "active", job_id=job_id)
         report.set_count("versions.appended", 1)
 
+        # Reactivate pages the removal marked stale (from this manifest or an
+        # earlier one) once they have a source again.
+        reactivation = {
+            str(node_id) for node_id in (manifest.get("nodes_marked_stale", []) or [])
+        } | {str(source["node_id"]) for source in (manifest.get("node_sources_deleted", []) or [])}
         reactivated = 0
-        for node_id in manifest.get("nodes_marked_stale", []) or []:
-            reactivated += int(
-                conn.execute(
-                    "UPDATE nodes SET status = 'active' WHERE id = %s::uuid "
-                    "AND project_id = %s AND status = 'stale'",
-                    (node_id, pid),
-                ).rowcount
-            )
+        for node_id in sorted(reactivation):
+            row = conn.execute(
+                "SELECT n.status AS status, "
+                "EXISTS (SELECT 1 FROM node_sources s WHERE s.node_id = n.id) AS has_source "
+                "FROM nodes n WHERE n.id = %s::uuid AND n.project_id = %s",
+                (node_id, pid),
+            ).fetchone()
+            if row is not None and row["status"] == "stale" and row["has_source"]:
+                _append_status_version(conn, pid, node_id, "active", job_id=job_id)
+                reactivated += 1
 
         rederived = 0
+        pages_skipped = 0
         affected = sorted(
             {
                 str(row["node_id"])
                 for row in (manifest.get("nodes_rederived", []) or [])
                 if row.get("node_id")
             }
-            | {
-                str(source["node_id"])
-                for source in (manifest.get("node_sources_deleted", []) or [])
-                if source.get("node_id")
-            }
+            | reactivation
         )
         for node_id in affected:
+            exists = conn.execute(
+                "SELECT 1 FROM nodes WHERE id = %s::uuid AND project_id = %s",
+                (node_id, pid),
+            ).fetchone()
+            if exists is None:
+                pages_skipped += 1
+                continue
             action = materialize_version(conn, UUID(pid), UUID(node_id))
             rederived += int(action != "unchanged")
             report.count(f"render.{action}", 1)
@@ -1093,11 +1176,13 @@ def restore_document(
             "sha256": ref.sha256,
             "node_id": ref.node_id,
             "previous_status": ref.status,
+            "edges_requested": edges_requested,
             "edges_restored": edges_restored,
             "edge_sources_restored": sources_restored,
             "node_sources_restored": node_sources_restored,
             "nodes_reactivated": reactivated,
             "pages_rederived": rederived,
+            "pages_skipped": pages_skipped,
             "manifest_found": bool(manifest),
         }
         emit_event(conn, project_id, DOCUMENT_RESTORED, payload)

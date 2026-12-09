@@ -20,6 +20,7 @@ from integrity_seed import (
 
 from wikimind.chat.promote import decide_proposal, propose_synthesis
 from wikimind.chat.store import SqlConversationStore, StoredCitation
+from wikimind.compile.ids import citation_node_slug
 from wikimind.db.locks import with_writer_lock
 from wikimind.integrity.ledger import append_ledger_batch, verify_ledger
 
@@ -94,6 +95,89 @@ def test_canonical_chain_after_chat_blocks_still_verifies(test_dsn: str) -> None
         assert report.counts["canonical_blocks"] == 1
         assert report.counts["unmanaged_blocks"] == 1
         assert report.counts.get("broken_chains", 0) == 0
+    finally:
+        conn.close()
+
+
+def test_chat_blocks_above_the_canonical_tip_do_not_break_the_chain(
+    test_dsn: str,
+) -> None:
+    """The canonical writer links to MAX(position), which chat rows can own."""
+
+    conn = connect_db(test_dsn)
+    try:
+        project = seed_project(conn, "ledger-chat-above-tip")
+        document = seed_document(conn, project)
+        channel = seed_channel(conn, project, document, channel_id="ch-above-tip")
+        anchor = seed_node(conn, project, "source:above-tip", node_type="citation")
+        claim = seed_claim(conn, project, anchor, channel, document)
+        with with_writer_lock(project, conn):
+            append_ledger_batch(conn, project, anchor, [(anchor, claim)])
+
+        # Simulate a chat promotion of three claims: random ids, positions 0..2
+        # (above the canonical tip at position 1).
+        chat_node = seed_node(conn, project, "chat-synthetic", node_type="synthetic")
+        for _ in range(3):
+            chat_claim = seed_claim(conn, project, anchor, channel, document)
+            conn.execute(
+                "INSERT INTO ledger_blocks (project_id, node_id, claim_id, position, block_type) "
+                "VALUES (%s, %s, %s, %s, 'claim')",
+                (
+                    str(project),
+                    str(chat_node),
+                    str(chat_claim),
+                    conn.execute(
+                        "SELECT coalesce(max(position), -1) + 1 AS n FROM ledger_blocks "
+                        "WHERE project_id = %s AND node_id = %s",
+                        (str(project), str(chat_node)),
+                    ).fetchone()["n"],
+                ),
+            )
+
+        # The writer now allocates position 3 and links to the chat tip.
+        with with_writer_lock(project, conn):
+            append_ledger_batch(conn, project, anchor, [])
+
+        report = verify_ledger(conn, project)
+        assert report.ok is True, report.findings
+        assert report.counts["canonical_blocks"] == 3
+        assert report.counts["unmanaged_blocks"] == 3
+        assert report.counts.get("broken_chains", 0) == 0
+    finally:
+        conn.close()
+
+
+def test_removal_anchor_reclassification_is_caught_by_its_event(test_dsn: str) -> None:
+    """A version-8 removal anchor re-id'd to a random UUID is not waived."""
+
+    conn = connect_db(test_dsn)
+    try:
+        project = seed_project(conn, "ledger-removal-anchor")
+        document = seed_document(conn, project, sha256="e" * 64)
+        channel = seed_channel(conn, project, document, channel_id="ch-removal-anchor")
+        node = seed_node(conn, project, citation_node_slug("e" * 64), node_type="citation")
+        conn.execute(
+            "INSERT INTO node_sources (project_id, node_id, document_id) VALUES (%s, %s, %s)",
+            (str(project), str(node), str(document)),
+        )
+        seed_claim(conn, project, node, channel, document)
+        from wikimind.integrity.removal import remove_document
+
+        assert remove_document(conn, project, "e" * 64, "tombstone").counts["removals.done"] == 1
+        anchor = conn.execute(
+            "SELECT data->'ledger_block_ids'->>0 AS anchor FROM events "
+            "WHERE project_id = %s AND kind = 'integrity.removal_completed' "
+            "ORDER BY id DESC LIMIT 1",
+            (str(project),),
+        ).fetchone()["anchor"]
+        conn.execute(
+            "UPDATE ledger_blocks SET id = gen_random_uuid() WHERE id = %s::uuid",
+            (str(anchor),),
+        )
+        report = verify_ledger(conn, project)
+        assert report.ok is False
+        assert report.counts["event_references.missing"] >= 1
+        assert any("tail truncation" in finding for finding in report.findings)
     finally:
         conn.close()
 

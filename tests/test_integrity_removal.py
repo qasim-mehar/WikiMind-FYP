@@ -361,6 +361,144 @@ def test_removal_version_links_to_its_job(test_dsn: str) -> None:
         conn.close()
 
 
+def test_duplicate_removal_refuses_to_cascade_another_documents_claim(
+    test_dsn: str,
+) -> None:
+    """A merged citation node must not silently delete a foreign paper's claim."""
+
+    conn = _connect(test_dsn)
+    try:
+        project = seed_project(conn, "removal-duplicate-foreign-claim")
+        document_a, reference = _seed_plain_reference(conn, project, SHA_D)
+        document_b = seed_document(conn, project, sha256="8" * 64, source_uri="memo://paper-b.pdf")
+        seed_channel(conn, project, document_b, channel_id="ch-b")
+        foreign_claim = seed_claim(conn, project, reference, "ch-b", document_b)
+        assert document_a is not None
+
+        report = remove_document(conn, project, SHA_D, "duplicate")
+        assert report.counts["removals.failed"] == 1
+        assert any("from another document" in finding for finding in report.findings)
+        assert (
+            conn.execute(
+                "SELECT count(*) AS n FROM claims WHERE id = %s", (str(foreign_claim),)
+            ).fetchone()["n"]
+            == 1
+        )
+    finally:
+        conn.close()
+
+
+def test_removal_refuses_a_document_with_multiple_citation_nodes(test_dsn: str) -> None:
+    conn = _connect(test_dsn)
+    try:
+        project = seed_project(conn, "removal-multi-citation")
+        document, reference = _seed_plain_reference(conn, project, SHA_D)
+        second = seed_node(conn, project, "second-citation", node_type="citation")
+        conn.execute(
+            "INSERT INTO node_sources (project_id, node_id, document_id) VALUES (%s, %s, %s)",
+            (str(project), str(second), str(document)),
+        )
+        report = remove_document(conn, project, SHA_D, "tombstone")
+        assert report.counts["removals.failed"] == 1
+        assert any("citation nodes" in finding for finding in report.findings)
+        assert (
+            conn.execute("SELECT status FROM nodes WHERE id = %s", (str(reference),)).fetchone()[
+                "status"
+            ]
+            == "active"
+        )
+    finally:
+        conn.close()
+
+
+def test_prune_edge_provenance_uses_all_exclusions(test_dsn: str) -> None:
+    """An edge backed only by excluded claims (from any removal) is deleted."""
+
+    conn = _connect(test_dsn)
+    try:
+        project = seed_project(conn, "removal-prune-all-excluded")
+        document, reference = _seed_plain_reference(conn, project, SHA_D)
+        first = seed_claim(conn, project, reference, "ch-a", document)
+        second = seed_claim(conn, project, reference, "ch-a", document)
+        left = seed_node(conn, project, "prune-left")
+        right = seed_node(conn, project, "prune-right")
+        edge = seed_edge(conn, project, left, right, claims=(first, second))
+        manifest = removal_module.RederivationManifest()
+        with with_writer_lock(project, conn):
+            removal_module._prune_edge_provenance(
+                conn, str(project), [str(first)], [str(first), str(second)], manifest
+            )
+        assert (
+            conn.execute("SELECT count(*) AS n FROM edges WHERE id = %s", (str(edge),)).fetchone()[
+                "n"
+            ]
+            == 0
+        )
+        assert {row["claim_id"] for row in manifest.edge_sources_deleted} == {
+            str(first),
+            str(second),
+        }
+    finally:
+        conn.close()
+
+
+def test_paraphrase_scan_covers_stale_pages_and_respects_its_boundary(
+    test_dsn: str,
+) -> None:
+    conn = _connect(test_dsn)
+    try:
+        project = seed_project(conn, "removal-paraphrase-boundary")
+        document, reference = _seed_plain_reference(conn, project, SHA_D)
+        removed = seed_claim(
+            conn,
+            project,
+            reference,
+            "ch-a",
+            document,
+            text="Neural scaling follows a power law in parameter count.",
+        )
+        stale = seed_node(conn, project, "stale-page")
+        paraphrase = seed_claim(
+            conn,
+            project,
+            stale,
+            "ch-a",
+            document,
+            text="Scaling in neural models follows a power law in parameter count.",
+        )
+        other_page = seed_node(conn, project, "unrelated-page")
+        unrelated = seed_claim(
+            conn,
+            project,
+            other_page,
+            "ch-a",
+            document,
+            text="Retrieval augments generation with external context.",
+        )
+        conn.execute("UPDATE nodes SET status = 'stale' WHERE id = %s", (str(stale),))
+        from wikimind.render.versions import materialize_version
+
+        with with_writer_lock(project, conn):
+            materialize_version(conn, project, stale)
+            materialize_version(conn, project, other_page)
+
+        leaks = removal_module.find_paraphrase_leaks(
+            conn,
+            project,
+            [
+                (str(removed), "Neural scaling follows a power law in parameter count."),
+            ],
+        )
+        matched = {leak.node_id for leak in leaks}
+        # Stale pages are answerable, so they are scanned...
+        assert str(stale) in matched
+        # ...but a claim sharing too few tokens is not flagged.
+        assert str(other_page) not in matched
+        assert paraphrase is not None and unrelated is not None
+    finally:
+        conn.close()
+
+
 def test_duplicate_removal_refuses_when_another_edge_would_lose_provenance(
     test_dsn: str,
 ) -> None:
