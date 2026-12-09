@@ -1,0 +1,210 @@
+{
+  "run_id": "dry-run-2026-12-09",
+  "mode": "dry-run",
+  "created_at": "2026-12-09T07:08:47Z",
+  "git_commit": "2d66527df302bc412e8d168e5ed524bf86a4dce6",
+  "accuracy": {
+    "compile": {
+      "n": 4,
+      "passed": 3,
+      "rate": 0.75,
+      "bootstrap_ci": [
+        0.25,
+        1.0
+      ],
+      "wilson_ci": [
+        0.30064184258240184,
+        0.9544127391902995
+      ]
+    },
+    "rag": {
+      "n": 4,
+      "passed": 4,
+      "rate": 1.0,
+      "bootstrap_ci": [
+        1.0,
+        1.0
+      ],
+      "wilson_ci": [
+        0.5101091635454027,
+        1.0
+      ]
+    }
+  },
+  "paired": {
+    "n_paired": 4,
+    "n_excluded": 0,
+    "excluded_ids": [],
+    "M1": {
+      "point": 0.0,
+      "L": 0.0,
+      "U": 0.0,
+      "n": 1
+    },
+    "M1_with_aggregation": {
+      "point": 0.0,
+      "L": 0.0,
+      "U": 0.0,
+      "n": 1
+    },
+    "M2": {
+      "point": -0.5,
+      "L": -1.0,
+      "U": 0.0,
+      "n": 2
+    },
+    "overall": {
+      "point": -0.25,
+      "L": -0.75,
+      "U": 0.0,
+      "n": 4
+    },
+    "M1_excluding_key_biased": {
+      "point": 0.0,
+      "L": 0.0,
+      "U": 0.0,
+      "n": 1
+    },
+    "M2_excluding_key_biased": {
+      "point": -0.5,
+      "L": -1.0,
+      "U": 0.0,
+      "n": 2
+    },
+    "key_biased_ids": [],
+    "buckets": {
+      "multi-hop": {
+        "n": 1,
+        "compile_correct": 1,
+        "rag_correct": 1,
+        "paired_diff": {
+          "point": 0.0,
+          "L": 0.0,
+          "U": 0.0,
+          "n": 1
+        }
+      },
+      "single-hop": {
+        "n": 2,
+        "compile_correct": 1,
+        "rag_correct": 2,
+        "paired_diff": {
+          "point": -0.5,
+          "L": -1.0,
+          "U": 0.0,
+          "n": 2
+        }
+      },
+      "unanswerable": {
+        "n": 1,
+        "compile_correct": 1,
+        "rag_correct": 1,
+        "paired_diff": {
+          "point": 0.0,
+          "L": 0.0,
+          "U": 0.0,
+          "n": 1
+        }
+      }
+    },
+    "outcome_row": "PARITY",
+    "overrides": [
+      "M2 override: L below -5 points turns PROCEED into PIVOT"
+    ],
+    "per_question": [
+      {
+        "id": "D001",
+        "bucket": "single-hop",
+        "compile_correct": true,
+        "rag_correct": true,
+        "diff": 0
+      },
+      {
+        "id": "D002",
+        "bucket": "single-hop",
+        "compile_correct": false,
+        "rag_correct": true,
+        "diff": -1
+      },
+      {
+        "id": "D003",
+        "bucket": "unanswerable",
+        "compile_correct": true,
+        "rag_correct": true,
+        "diff": 0
+      },
+      {
+        "id": "D004",
+        "bucket": "multi-hop",
+        "compile_correct": true,
+        "rag_correct": true,
+        "diff": 0
+      }
+    ]
+  },
+  "m3a": {
+    "compile": {
+      "cited_passages": 3,
+      "anchored": 3,
+      "anchor_rate": 1.0,
+      "anchor_definition": "cited ref resolves to a supplied passage (compile: claim ref + slug; rag: supplied chunk)",
+      "citing_answers": 3,
+      "verified_answers": 3,
+      "verified_rate": 1.0
+    },
+    "rag": {
+      "cited_passages": 3,
+      "anchored": 3,
+      "anchor_rate": 1.0,
+      "anchor_definition": "cited ref resolves to a supplied passage (compile: claim ref + slug; rag: supplied chunk)",
+      "citing_answers": 3,
+      "verified_answers": 3,
+      "verified_rate": 1.0
+    }
+  },
+  "m3b": null,
+  "cost": {
+    "shadow_usd_total": 0.0,
+    "calls": 11,
+    "budget_usd": 1.0,
+    "budget_stopped": false
+  },
+  "fairness": [
+    "Both arms answer the same four dry-run questions with the same answer model and meter.",
+    "The baseline sees raw chunks only; the compile arm is scripted (no engine in dry run).",
+    "Per-question arm order is seeded and recorded in the run summary.",
+    "New answers are graded in strict mode (answer-only content matching, exact numeric boundaries)."
+  ],
+  "limitations": [
+    "Dry run: the compile arm is scripted, not the real engine (which needs a compiled DB).",
+    "FakeEmbedder vectors are hash-based, not semantic; retrieval quality is not measured here.",
+    "The dry-run corpus is two short channels, not the frozen V0 corpus."
+  ],
+  "arm_order": {
+    "D001": [
+      "compile",
+      "rag"
+    ],
+    "D002": [
+      "rag",
+      "compile"
+    ],
+    "D003": [
+      "compile",
+      "rag"
+    ],
+    "D004": [
+      "rag",
+      "compile"
+    ]
+  },
+  "retrieval_self_check": {
+    "computable": true,
+    "probe": "applied",
+    "target": "510681477bf70e52",
+    "k": 5,
+    "dense_only_recall": true,
+    "hybrid_recall": true
+  },
+  "manifest_mode": "strict"
+}

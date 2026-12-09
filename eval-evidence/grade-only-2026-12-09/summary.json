@@ -1,0 +1,38 @@
+{
+  "run_id": "grade-only-2026-12-09",
+  "mode": "grade-only",
+  "created_at": "2026-12-09T07:08:44Z",
+  "git_commit": "2d66527df302bc412e8d168e5ed524bf86a4dce6",
+  "grade": {
+    "total": 150,
+    "passed": 78,
+    "failed": 72,
+    "review": 0,
+    "draft_counts": {
+      "PASS": 94,
+      "REVIEW": 56
+    },
+    "final_counts": {
+      "FAIL": 72,
+      "PASS": 78
+    },
+    "expected_counts": {
+      "FAIL": 72,
+      "PASS": 78
+    },
+    "mismatches": [],
+    "matches_expected": true
+  },
+  "reproduced": true,
+  "metrics": {
+    "M1": "N/A (stored single-arm answers; no paired baseline)",
+    "M2": "N/A (stored single-arm answers; no paired baseline)"
+  },
+  "cost": {
+    "shadow_usd_total": 0.0,
+    "calls": 0,
+    "budget_usd": 0.0,
+    "budget_stopped": false
+  },
+  "manifest_mode": "strict"
+}
