@@ -1,0 +1,443 @@
+{
+  "control": "re-derivation disabled: materialize_version -> 'unchanged', _prune_edge_provenance -> no-op",
+  "drills": [
+    {
+      "claims": [
+        {
+          "actual": "shared",
+          "detail": "removed claim, but the keeper asserts the same sentence",
+          "document": "removed",
+          "expected": "shared",
+          "key": "r-shared",
+          "ok": true
+        },
+        {
+          "actual": "survive",
+          "detail": "independent twin supporting the shared assertion",
+          "document": "keeper",
+          "expected": "survive",
+          "key": "k-twin",
+          "ok": true
+        },
+        {
+          "actual": "visible=True,excluded=True",
+          "detail": "",
+          "document": "removed",
+          "expected": "excluded",
+          "key": "r-sole",
+          "ok": false
+        },
+        {
+          "actual": "survive",
+          "detail": "",
+          "document": "keeper",
+          "expected": "survive",
+          "key": "k-other",
+          "ok": true
+        },
+        {
+          "actual": "visible=True,excluded=True",
+          "detail": "",
+          "document": "removed",
+          "expected": "excluded",
+          "key": "r-sole2",
+          "ok": false
+        }
+      ],
+      "claims_total": 5,
+      "connectivity": "low",
+      "edges_deleted": 0,
+      "excluded_claims": 3,
+      "leaks": 2,
+      "ledger_ok": true,
+      "llm_calls": 0,
+      "m6": 2,
+      "mode": "tombstone",
+      "name": "low-shared-support",
+      "pages_rederived": 0,
+      "paraphrase_detected": 0,
+      "paraphrase_false_positives": 0,
+      "removal_ok": true,
+      "residual_leaks": 0,
+      "shadow_cost_usd": 0.0,
+      "wall_time_s": 0.2654,
+      "wrongly_deleted": 0
+    },
+    {
+      "claims": [
+        {
+          "actual": "visible=True,excluded=True",
+          "detail": "",
+          "document": "removed",
+          "expected": "excluded",
+          "key": "r1",
+          "ok": false
+        },
+        {
+          "actual": "visible=True,excluded=True",
+          "detail": "",
+          "document": "removed",
+          "expected": "excluded",
+          "key": "r2",
+          "ok": false
+        },
+        {
+          "actual": "survive",
+          "detail": "",
+          "document": "keeper",
+          "expected": "survive",
+          "key": "k1",
+          "ok": true
+        },
+        {
+          "actual": "survive",
+          "detail": "",
+          "document": "keeper",
+          "expected": "survive",
+          "key": "k2",
+          "ok": true
+        },
+        {
+          "actual": "survive",
+          "detail": "",
+          "document": "keeper",
+          "expected": "survive",
+          "key": "k3",
+          "ok": true
+        },
+        {
+          "actual": "visible=True,excluded=True",
+          "detail": "",
+          "document": "removed",
+          "expected": "excluded",
+          "key": "r3",
+          "ok": false
+        },
+        {
+          "actual": "shared",
+          "detail": "",
+          "document": "removed",
+          "expected": "shared",
+          "key": "r4",
+          "ok": true
+        },
+        {
+          "actual": "survive",
+          "detail": "",
+          "document": "keeper",
+          "expected": "survive",
+          "key": "k4t",
+          "ok": true
+        }
+      ],
+      "claims_total": 8,
+      "connectivity": "medium",
+      "edges_deleted": 0,
+      "excluded_claims": 4,
+      "leaks": 3,
+      "ledger_ok": true,
+      "llm_calls": 0,
+      "m6": 3,
+      "mode": "retracted",
+      "name": "medium-multi-page",
+      "pages_rederived": 0,
+      "paraphrase_detected": 0,
+      "paraphrase_false_positives": 0,
+      "removal_ok": true,
+      "residual_leaks": 0,
+      "shadow_cost_usd": 0.0,
+      "wall_time_s": 0.2359,
+      "wrongly_deleted": 0
+    },
+    {
+      "claims": [
+        {
+          "actual": "visible=True,excluded=True",
+          "detail": "",
+          "document": "removed",
+          "expected": "excluded",
+          "key": "r-hub",
+          "ok": false
+        },
+        {
+          "actual": "visible=True,excluded=True",
+          "detail": "",
+          "document": "removed",
+          "expected": "excluded",
+          "key": "r2",
+          "ok": false
+        },
+        {
+          "actual": "visible=True,excluded=True",
+          "detail": "",
+          "document": "removed",
+          "expected": "excluded",
+          "key": "r3",
+          "ok": false
+        },
+        {
+          "actual": "survive",
+          "detail": "",
+          "document": "keeper",
+          "expected": "survive",
+          "key": "k-hub",
+          "ok": true
+        },
+        {
+          "actual": "survive",
+          "detail": "",
+          "document": "keeper",
+          "expected": "survive",
+          "key": "k2",
+          "ok": true
+        },
+        {
+          "actual": "survive",
+          "detail": "",
+          "document": "keeper",
+          "expected": "survive",
+          "key": "k3",
+          "ok": true
+        },
+        {
+          "actual": "survive",
+          "detail": "",
+          "document": "keeper",
+          "expected": "survive",
+          "key": "k4",
+          "ok": true
+        },
+        {
+          "actual": "visible=True,excluded=True",
+          "detail": "",
+          "document": "removed",
+          "expected": "excluded",
+          "key": "r4",
+          "ok": false
+        }
+      ],
+      "claims_total": 8,
+      "connectivity": "high",
+      "edges_deleted": 0,
+      "excluded_claims": 4,
+      "leaks": 4,
+      "ledger_ok": true,
+      "llm_calls": 0,
+      "m6": 4,
+      "mode": "tombstone",
+      "name": "high-hub",
+      "pages_rederived": 0,
+      "paraphrase_detected": 0,
+      "paraphrase_false_positives": 0,
+      "removal_ok": true,
+      "residual_leaks": 0,
+      "shadow_cost_usd": 0.0,
+      "wall_time_s": 0.2784,
+      "wrongly_deleted": 0
+    },
+    {
+      "claims": [
+        {
+          "actual": "visible=True,excluded=True",
+          "detail": "",
+          "document": "removed",
+          "expected": "excluded",
+          "key": "r1",
+          "ok": false
+        },
+        {
+          "actual": "survive",
+          "detail": "",
+          "document": "keeper",
+          "expected": "survive",
+          "key": "k1",
+          "ok": true
+        },
+        {
+          "actual": "leak-missed",
+          "detail": "unattributed restatement of r1 -- must be reported, never auto-deleted",
+          "document": "keeper",
+          "expected": "leak",
+          "key": "k-paraphrase",
+          "ok": false
+        },
+        {
+          "actual": "visible=True,excluded=True",
+          "detail": "",
+          "document": "removed",
+          "expected": "excluded",
+          "key": "r2",
+          "ok": false
+        },
+        {
+          "actual": "survive",
+          "detail": "",
+          "document": "keeper",
+          "expected": "survive",
+          "key": "k2",
+          "ok": true
+        },
+        {
+          "actual": "visible=True,excluded=True",
+          "detail": "",
+          "document": "removed",
+          "expected": "excluded",
+          "key": "r3",
+          "ok": false
+        }
+      ],
+      "claims_total": 6,
+      "connectivity": "medium",
+      "edges_deleted": 0,
+      "excluded_claims": 3,
+      "leaks": 4,
+      "ledger_ok": true,
+      "llm_calls": 0,
+      "m6": 4,
+      "mode": "tombstone",
+      "name": "paraphrase-trap",
+      "pages_rederived": 0,
+      "paraphrase_detected": 0,
+      "paraphrase_false_positives": 0,
+      "removal_ok": true,
+      "residual_leaks": 0,
+      "shadow_cost_usd": 0.0,
+      "wall_time_s": 0.1791,
+      "wrongly_deleted": 0
+    },
+    {
+      "claims": [
+        {
+          "actual": "visible=True,excluded=True",
+          "detail": "",
+          "document": "removed",
+          "expected": "excluded",
+          "key": "r1",
+          "ok": false
+        },
+        {
+          "actual": "visible=True,excluded=True",
+          "detail": "",
+          "document": "removed",
+          "expected": "excluded",
+          "key": "r2",
+          "ok": false
+        },
+        {
+          "actual": "survive",
+          "detail": "",
+          "document": "keeper",
+          "expected": "survive",
+          "key": "k1",
+          "ok": true
+        },
+        {
+          "actual": "survive",
+          "detail": "",
+          "document": "keeper",
+          "expected": "survive",
+          "key": "k2",
+          "ok": true
+        },
+        {
+          "actual": "visible=True,excluded=True",
+          "detail": "",
+          "document": "removed",
+          "expected": "excluded",
+          "key": "r3",
+          "ok": false
+        }
+      ],
+      "claims_total": 5,
+      "connectivity": "medium",
+      "edges_deleted": 0,
+      "excluded_claims": 3,
+      "leaks": 4,
+      "ledger_ok": true,
+      "llm_calls": 0,
+      "m6": 4,
+      "mode": "tombstone",
+      "name": "edge-provenance",
+      "pages_rederived": 0,
+      "paraphrase_detected": 0,
+      "paraphrase_false_positives": 0,
+      "removal_ok": false,
+      "residual_leaks": 1,
+      "shadow_cost_usd": 0.0,
+      "wall_time_s": 0.1842,
+      "wrongly_deleted": 0
+    },
+    {
+      "claims": [
+        {
+          "actual": "shared",
+          "detail": "",
+          "document": "removed",
+          "expected": "shared",
+          "key": "r-shared",
+          "ok": true
+        },
+        {
+          "actual": "survive",
+          "detail": "",
+          "document": "keeper",
+          "expected": "survive",
+          "key": "k-twin",
+          "ok": true
+        },
+        {
+          "actual": "visible=True,excluded=True",
+          "detail": "",
+          "document": "removed",
+          "expected": "excluded",
+          "key": "r-sole",
+          "ok": false
+        },
+        {
+          "actual": "leak-missed",
+          "detail": "",
+          "document": "keeper",
+          "expected": "leak",
+          "key": "k-paraphrase",
+          "ok": false
+        },
+        {
+          "actual": "survive",
+          "detail": "",
+          "document": "keeper",
+          "expected": "survive",
+          "key": "k-other",
+          "ok": true
+        },
+        {
+          "actual": "visible=True,excluded=True",
+          "detail": "",
+          "document": "removed",
+          "expected": "excluded",
+          "key": "r2",
+          "ok": false
+        }
+      ],
+      "claims_total": 6,
+      "connectivity": "medium",
+      "edges_deleted": 0,
+      "excluded_claims": 3,
+      "leaks": 3,
+      "ledger_ok": true,
+      "llm_calls": 0,
+      "m6": 3,
+      "mode": "tombstone",
+      "name": "fresh-post-repair",
+      "pages_rederived": 0,
+      "paraphrase_detected": 0,
+      "paraphrase_false_positives": 0,
+      "removal_ok": true,
+      "residual_leaks": 0,
+      "shadow_cost_usd": 0.0,
+      "wall_time_s": 0.178,
+      "wrongly_deleted": 0
+    }
+  ],
+  "m6_total": 20,
+  "purpose": "proves the oracle can fail; a drill that always passes is not an oracle"
+}

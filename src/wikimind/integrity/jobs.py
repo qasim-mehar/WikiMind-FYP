@@ -18,6 +18,7 @@ from psycopg.types.json import Jsonb
 TERMINAL_STATES = frozenset({"done", "failed", "crashed"})
 JOB_KIND_COMPILE = "compile"
 JOB_KIND_REMOVAL = "removal"
+JOB_KIND_RESTORE = "restore"
 
 
 def create_job(

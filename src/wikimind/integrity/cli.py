@@ -16,15 +16,16 @@ import typer
 from psycopg.rows import dict_row
 
 from wikimind.config import get_settings, redact
-from wikimind.db.connection import connect
+from wikimind.db.connection import connect, database_name
 
 from .answers import AnswerDocument, load_answer_document, verify_answer
 from .checks import check_provenance
 from .contradictions import list_contradictions
 from .costs import import_costs
+from .drill import run_drills_in_sandbox
 from .ledger import verify_ledger
 from .model import IntegrityReport
-from .removal import MODE_TOMBSTONE, remove_document, scan_leaks
+from .removal import MODE_TOMBSTONE, remove_document, restore_document, scan_leaks
 
 app = typer.Typer(
     name="integrity",
@@ -196,6 +197,10 @@ def remove_command(
         report = remove_document(conn, project_id, target, mode)
     except psycopg.Error as exc:
         _db_error(exc)
+    except RuntimeError as exc:
+        # A rolled-back invariant assertion (e.g. the duplicate post-condition).
+        typer.echo(f"error: {redact(str(exc))}", err=True)
+        raise typer.Exit(2) from exc
     finally:
         conn.close()
     _finish(report, as_json)
@@ -218,6 +223,78 @@ def leaks_command(
     finally:
         conn.close()
     _finish(report, as_json)
+
+
+@app.command("restore")
+def restore_command(
+    project: Annotated[str, typer.Argument(help="Project name or UUID.")],
+    target: Annotated[
+        str,
+        typer.Argument(
+            help="Document sha256 (or prefix), source URI, filename stem, or citation slug."
+        ),
+    ],
+    include_retracted: Annotated[
+        bool,
+        typer.Option(
+            "--include-retracted",
+            help="Allow restoring a retracted document (refused by default).",
+        ),
+    ] = False,
+    dsn: DsnOption = None,
+    as_json: JsonOption = False,
+) -> None:
+    """Restore an archived document and replay its removal manifest (no LLM calls)."""
+
+    conn = _connect(dsn)
+    try:
+        project_id = _project_id(conn, project)
+        report = restore_document(conn, project_id, target, include_retracted=include_retracted)
+    except psycopg.Error as exc:
+        _db_error(exc)
+    finally:
+        conn.close()
+    _finish(report, as_json)
+
+
+@app.command("drill")
+def drill_command(
+    seed: Annotated[int, typer.Option("--seed", help="Deterministic drill seed.")] = 0,
+    keep_db: Annotated[
+        bool,
+        typer.Option("--keep-db", help="Keep the sandbox database after the run."),
+    ] = False,
+    dsn: DsnOption = None,
+    as_json: JsonOption = False,
+) -> None:
+    """Run the hand-authored retraction oracle drills and report M6."""
+
+    resolved = dsn or get_settings().db_dsn
+    if not resolved:
+        typer.echo("error: no database DSN configured; set WIKIMIND_DB or pass --dsn", err=True)
+        raise typer.Exit(2)
+    try:
+        suite, sandbox = run_drills_in_sandbox(resolved, seed=seed, keep_db=keep_db)
+    except psycopg.Error as exc:
+        _db_error(exc)
+    report = IntegrityReport("drill")
+    report.set_count("drills", len(suite.all_drills))
+    report.set_count("claims", suite.claims_total)
+    report.set_count("leaks", suite.leaks_total)
+    report.set_count("wrongly_deleted", suite.wrongly_deleted_total)
+    report.set_count("m6_total", suite.m6_total)
+    report.set_count("llm_calls", suite.llm_calls)
+    for drill in suite.all_drills:
+        report.set_count(f"drill.{drill.name}.m6", drill.m6)
+        for claim in drill.claims:
+            if not claim.ok:
+                report.finding(
+                    f"{drill.name}/{claim.key}: expected {claim.expected}, got {claim.actual}"
+                )
+    if keep_db:
+        report.warning(f"sandbox database kept: {database_name(sandbox)}")
+    report.rows = [drill.to_dict() for drill in suite.all_drills]
+    _finish(report, as_json, show_rows=False)
 
 
 @app.command("verify-ledger")

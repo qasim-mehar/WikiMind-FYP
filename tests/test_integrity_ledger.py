@@ -560,6 +560,19 @@ def test_deleting_all_blocks_is_a_self_consistent_broken_report(test_dsn: str) -
         conn.close()
 
 
+def test_mark_broken_handles_an_unmanaged_row() -> None:
+    from wikimind.integrity.ledger import _mark_broken
+    from wikimind.integrity.model import IntegrityReport
+
+    report = IntegrityReport("ledger")
+    report.rows.append({"project_id": "p", "status": "unmanaged"})
+    report.set_count("unmanaged_only_chains", 1)
+    _mark_broken(report, "p")
+    assert report.rows[0]["status"] == "broken"
+    assert report.counts["unmanaged_only_chains"] == 0
+    assert report.counts["broken_chains"] == 1
+
+
 def test_standalone_tail_without_event_is_a_warning(test_dsn: str) -> None:
     """G10: no event for the terminal block warns but does not break the chain."""
 

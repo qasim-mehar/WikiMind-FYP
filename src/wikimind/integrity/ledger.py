@@ -6,6 +6,18 @@ UUID primary key is the hash slot):
 * One chain per project, ordered by the global ``position`` counter
   (0, 1, 2, ... contiguous).  The per-project writer lock makes the counter
   safe; a project's blocks therefore form one end-to-end chain.
+* **Canonical vs unmanaged blocks (P3).**  The canonical writer
+  (:func:`append_ledger_batch`) derives every id deterministically, so its ids
+  are UUID version 8.  Any row written outside that writer -- today only
+  ``chat/promote.py``'s synthesis promotion, which uses
+  ``gen_random_uuid()`` and per-node positions starting at 0 -- is UUID
+  version 4 and is *unmanaged*.  The verifier checks the canonical chain
+  strictly (contiguity, hash links, event cross-check) and checks unmanaged
+  rows structurally only (per-node positions 0..k-1, claim blocks); unmanaged
+  rows are reported as warnings, never as a valid hash-chain claim.  The
+  canonical fix is for every writer to route through
+  :func:`append_ledger_batch`; until then a chat promotion no longer makes
+  ``verify-ledger`` fail, but its rows are explicitly not tamper-evident.
 * Each commit batch appends exactly one ``derived`` block -- the batch anchor
   (``claim_id IS NULL``) -- followed by one ``claim`` block per claim the batch
   commits, each attached to the L2 node it belongs to.  The anchor's node is
@@ -45,7 +57,7 @@ from psycopg.rows import dict_row
 from wikimind.db.connection import connect
 from wikimind.db.locks import with_writer_lock
 
-from .events import UNIT_COMMITTED
+from .events import REMOVAL_COMPLETED, UNIT_COMMITTED
 from .ids import ZERO_UUID, batch_fingerprint, ledger_block_uuid
 from .model import IntegrityReport
 
@@ -126,7 +138,9 @@ def anchor_id_for_batch(
 ) -> UUID:
     """The deterministic anchor id the writer would produce at this moment."""
 
-    pid = str(project_id)
+    # Ids are hashed from the canonical lowercase UUID string; an uppercase
+    # caller string would otherwise produce an unverifiable chain.
+    pid = str(project_id).lower()
     candidate = _candidate_pairs(entries)
     fresh = [pair for pair in candidate if pair not in _existing_pairs(conn, pid, candidate)]
     position, prev_id = _next_position(conn, pid)
@@ -195,7 +209,9 @@ def batch_already_committed(
     Three cases mean "already done": a UNIT_COMMITTED marker for the full unit
     (this is what makes empty batches idempotent after the chain advanced),
     every candidate pair already in the chain, or the deterministic anchor id
-    for the current chain state already exists (a mid-batch failure retry).
+    for the *current* chain state already exists.  The last check recognizes a
+    retry only while the chain tip is unchanged: under the mandated writer-lock
+    transaction a partial batch cannot commit, so the tip cannot move mid-batch.
     """
 
     pid = str(project_id)
@@ -232,7 +248,7 @@ def append_ledger_batch(
     marker makes even an empty batch idempotent across chain advancement.
     """
 
-    pid = str(project_id)
+    pid = str(project_id).lower()
     if _unit_marker_exists(conn, pid, document_id, channel_id, compile_version):
         return []
     anchor = str(anchor_node_id).lower()
@@ -301,8 +317,70 @@ def _anchor_members(blocks: Sequence[LedgerBlock], index: int) -> list[tuple[str
     return members
 
 
+def is_canonical_block(block: LedgerBlock) -> bool:
+    """Whether a block was written by the canonical deterministic writer.
+
+    The canonical writer derives ids through :func:`ledger_block_uuid`, whose
+    values are UUID version 8.  ``chat/promote.py`` inserts with the DDL
+    default ``gen_random_uuid()`` (version 4), so version 8 is exactly the
+    canonical/ unmanaged discriminator.  A tampered canonical row keeps its
+    version-8 shape and is therefore still verified (and fails on mismatch)
+    instead of being waived as unmanaged.
+    """
+
+    try:
+        return UUID(block.id).version == 8
+    except (ValueError, AttributeError):
+        return False
+
+
+def _check_unmanaged(
+    project_id: str, blocks: Sequence[LedgerBlock], report: IntegrityReport
+) -> None:
+    """Structural checks for rows written outside the canonical chain.
+
+    There is no prev-hash to verify for these rows, so the honest maximum is:
+    every row is a claim block with a claim, and each node's positions are
+    exactly ``0..k-1`` (the per-node ledger semantics of the table contract).
+    Anything else is a warning, never silently accepted.
+    """
+
+    by_node: dict[str, list[LedgerBlock]] = {}
+    for block in blocks:
+        by_node.setdefault(block.node_id, []).append(block)
+        if block.block_type != "claim" or block.claim_id is None:
+            report.warning(
+                f"project {project_id}: unmanaged ledger block {block.id} is not a claim block"
+            )
+    report.count("unmanaged_blocks", len(blocks))
+    report.count("unmanaged_nodes", len(by_node))
+    for node_id, rows in sorted(by_node.items()):
+        positions = sorted(row.position for row in rows)
+        if positions != list(range(len(positions))):
+            report.warning(
+                f"project {project_id}: unmanaged ledger rows for node {node_id} "
+                f"have non-contiguous positions {positions}"
+            )
+    report.warning(
+        f"project {project_id}: {len(blocks)} ledger block(s) were written outside the "
+        "canonical chain writer (legacy/chat promotion); verified structurally, not hash-chained"
+    )
+
+
 def verify_chain(blocks: Sequence[LedgerBlock]) -> IntegrityReport:
-    """Verify one or more project chains.  Pure; no database access."""
+    """Verify one or more project chains.  Pure; no database access.
+
+    The canonical (version-8) chain is verified strictly.  Unmanaged rows are
+    reported as warnings after structural checks; see the module docstring.
+
+    Because ``_next_position`` allocates ``MAX(position)+1`` across *all* rows,
+    an unmanaged row can sit above the canonical tip and the next canonical
+    block legitimately links to it.  Each canonical block is therefore checked
+    against every id stored at the greatest lower position (the writer's
+    ``ORDER BY position DESC LIMIT 1`` has no tie-break), and a position gap
+    only fails when a position between two canonical blocks is empty -- a
+    position filled by an unmanaged row is not a gap.
+    """
 
     report = IntegrityReport("ledger")
     by_project: dict[str, list[LedgerBlock]] = {}
@@ -312,56 +390,80 @@ def verify_chain(blocks: Sequence[LedgerBlock]) -> IntegrityReport:
     report.set_count("projects", len(by_project))
     report.set_count("blocks", len(blocks))
     for project_id, chain in sorted(by_project.items()):
-        chain = sorted(chain, key=lambda block: block.position)
-        derived = sum(1 for block in chain if block.block_type == "derived")
-        claims = sum(1 for block in chain if block.block_type == "claim")
+        chain = sorted(chain, key=lambda block: (block.position, block.id))
+        canonical = [block for block in chain if is_canonical_block(block)]
+        unmanaged = [block for block in chain if not is_canonical_block(block)]
+        if unmanaged:
+            _check_unmanaged(project_id, unmanaged, report)
+        derived = sum(1 for block in canonical if block.block_type == "derived")
+        claims = sum(1 for block in canonical if block.block_type == "claim")
+        report.count("canonical_blocks", len(canonical))
         report.count("derived_blocks", derived)
         report.count("claim_blocks", claims)
+        by_position: dict[int, list[str]] = {}
+        for block in chain:
+            by_position.setdefault(block.position, []).append(block.id)
         broken = False
-        prev_id = ZERO_UUID
-        for index, block in enumerate(chain):
-            if block.position != index:
-                report.finding(
-                    f"project {project_id}: broken at block {index} "
-                    f"(position {block.position}): non-contiguous position"
+        if canonical:
+            for index, block in enumerate(canonical):
+                if index:
+                    missing = [
+                        position
+                        for position in range(canonical[index - 1].position + 1, block.position)
+                        if position not in by_position
+                    ]
+                    if missing:
+                        report.finding(
+                            f"project {project_id}: broken at block {index} "
+                            f"(position {block.position}): non-contiguous position "
+                            f"(missing {missing[:5]})"
+                        )
+                        broken = True
+                        break
+                earlier = [position for position in by_position if position < block.position]
+                candidates = [ZERO_UUID] if not earlier else sorted(by_position[max(earlier)])
+                digest = (
+                    batch_fingerprint(project_id, block.node_id, _anchor_members(canonical, index))
+                    if block.block_type == "derived"
+                    else ""
                 )
-                broken = True
-                break
-            digest = (
-                batch_fingerprint(project_id, block.node_id, _anchor_members(chain, index))
-                if block.block_type == "derived"
-                else ""
-            )
-            expected = str(
-                ledger_block_uuid(
-                    project_id=project_id,
-                    prev_id=prev_id,
-                    position=block.position,
-                    node_id=block.node_id,
-                    claim_id=block.claim_id,
-                    block_type=block.block_type,
-                    payload_digest=digest,
-                )
-            )
-            if expected != block.id:
-                report.finding(
-                    f"project {project_id}: broken at block {index} "
-                    f"(position {block.position}, id {block.id}): hash mismatch"
-                )
-                broken = True
-                break
-            prev_id = block.id
-        if broken:
-            report.count("broken_chains", 1)
-        else:
-            report.count("valid_chains", 1)
+                expected = {
+                    str(
+                        ledger_block_uuid(
+                            project_id=project_id,
+                            prev_id=prev_id,
+                            position=block.position,
+                            node_id=block.node_id,
+                            claim_id=block.claim_id,
+                            block_type=block.block_type,
+                            payload_digest=digest,
+                        )
+                    )
+                    for prev_id in candidates
+                }
+                if block.id not in expected:
+                    report.finding(
+                        f"project {project_id}: broken at block {index} "
+                        f"(position {block.position}, id {block.id}): hash mismatch"
+                    )
+                    broken = True
+                    break
+            if broken:
+                report.count("broken_chains", 1)
+            else:
+                report.count("valid_chains", 1)
+        elif unmanaged:
+            report.count("unmanaged_only_chains", 1)
+        status = "broken" if broken else ("valid" if canonical else "unmanaged")
         report.rows.append(
             {
                 "project_id": project_id,
                 "blocks": len(chain),
+                "canonical_blocks": len(canonical),
+                "unmanaged_blocks": len(unmanaged),
                 "derived_blocks": derived,
                 "claim_blocks": claims,
-                "status": "broken" if broken else "valid",
+                "status": status,
             }
         )
     if not by_project:
@@ -375,6 +477,10 @@ def _mark_broken(report: IntegrityReport, project_id: str) -> None:
             if row["status"] == "valid":
                 row["status"] = "broken"
                 report.count("valid_chains", -1)
+                report.count("broken_chains", 1)
+            elif row["status"] == "unmanaged":
+                row["status"] = "broken"
+                report.count("unmanaged_only_chains", -1)
                 report.count("broken_chains", 1)
             return
     # HF3: an event may reference blocks of a project whose chain rows are
@@ -400,10 +506,12 @@ def verify_event_references(
     report: IntegrityReport,
     project_id: UUID | str | None = None,
 ) -> IntegrityReport:
-    """Cross-check UNIT_COMMITTED block ids against the stored chain.
+    """Cross-check event-referenced block ids against the stored chain.
 
-    Events outlive the chain on a tail-only tamper: the referenced ids are
-    absent while the surviving positions are still contiguous.
+    Both ``UNIT_COMMITTED`` (compile batches) and ``REMOVAL_COMPLETED``
+    (removal anchors) carry ``ledger_block_ids``.  Events outlive the chain on
+    a tail-only tamper: the referenced ids are absent while the surviving
+    positions are still contiguous.
     """
 
     known: dict[str, dict[str, int]] = {}
@@ -419,15 +527,17 @@ def verify_event_references(
         elif block.position == current:
             terminal_ids.setdefault(pid, set()).add(block.id)
 
+    event_kinds = (UNIT_COMMITTED, REMOVAL_COMPLETED)
     if project_id is None:
         rows = conn.execute(
-            "SELECT project_id, data FROM events WHERE kind = %s ORDER BY id",
-            (UNIT_COMMITTED,),
+            "SELECT project_id, data FROM events WHERE kind = ANY(%s) ORDER BY id",
+            (list(event_kinds),),
         ).fetchall()
     else:
         rows = conn.execute(
-            "SELECT project_id, data FROM events WHERE kind = %s AND project_id = %s ORDER BY id",
-            (UNIT_COMMITTED, str(project_id)),
+            "SELECT project_id, data FROM events WHERE kind = ANY(%s) "
+            "AND project_id = %s ORDER BY id",
+            (list(event_kinds), str(project_id)),
         ).fetchall()
 
     referenced_ids: dict[str, set[str]] = {}
@@ -461,11 +571,125 @@ def verify_event_references(
     return report
 
 
+REMOVED_STATUSES = ("archived", "retracted")
+
+
+def claim_support(conn: psycopg.Connection, project_id: UUID | str) -> dict[str, set[str]]:
+    """Provenance documents for each claim -- never inferred from co-citation.
+
+    A claim's support is its own provenance document plus the documents of its
+    citation node.  Expanding through every document that happens to source a
+    ledger or edge endpoint would manufacture support: a widely-sourced entity
+    node would mask a retracted-only claim and defeat D7 lint.
+    """
+
+    pid = str(project_id)
+    support: dict[str, set[str]] = {}
+
+    def add(claim_id: object, document_id: object) -> None:
+        support.setdefault(str(claim_id), set()).add(str(document_id))
+
+    for row in conn.execute(
+        "SELECT id::text AS id, document_id::text AS document_id FROM claims WHERE project_id = %s",
+        (pid,),
+    ).fetchall():
+        add(row["id"], row["document_id"])
+    for row in conn.execute(
+        "SELECT c.id::text AS claim_id, s.document_id::text AS document_id "
+        "FROM claims c JOIN node_sources s "
+        "ON s.node_id = c.citation_node_id AND s.project_id = c.project_id "
+        "WHERE c.project_id = %s",
+        (pid,),
+    ).fetchall():
+        add(row["claim_id"], row["document_id"])
+    return support
+
+
+def document_statuses(conn: psycopg.Connection, project_id: UUID | str) -> dict[str, set[str]]:
+    """All citation-node statuses of each document (a document may have many)."""
+
+    statuses: dict[str, set[str]] = {}
+    rows = conn.execute(
+        "SELECT DISTINCT d.id::text AS document_id, n.status AS status "
+        "FROM documents d "
+        "JOIN node_sources s ON s.document_id = d.id AND s.project_id = d.project_id "
+        "JOIN nodes n ON n.id = s.node_id AND n.project_id = s.project_id "
+        "AND n.node_type = 'citation' "
+        "WHERE d.project_id = %s",
+        (str(project_id),),
+    ).fetchall()
+    for row in rows:
+        statuses.setdefault(str(row["document_id"]), set()).add(str(row["status"]))
+    return statuses
+
+
+def support_class(document_id: str, statuses: dict[str, set[str]]) -> str:
+    """retracted / archived / active -- all citation nodes must agree."""
+
+    states = statuses.get(document_id, set())
+    if not states:
+        return "active"
+    if all(state == "retracted" for state in states):
+        return "retracted"
+    if all(state in REMOVED_STATUSES for state in states):
+        return "archived"
+    return "active"
+
+
+def excluded_claims(conn: psycopg.Connection, project_id: UUID | str) -> dict[str, str]:
+    """Claims whose entire support set belongs to removed documents.
+
+    Returns ``claim_id -> removed status class`` (``archived``/``retracted``).
+    A claim with at least one active support document is not excluded.
+    """
+
+    statuses = document_statuses(conn, project_id)
+    excluded: dict[str, str] = {}
+    for claim_id, documents in sorted(claim_support(conn, project_id).items()):
+        if not documents:
+            continue
+        classes = {support_class(document, statuses) for document in documents}
+        if classes <= {"retracted", "archived"}:
+            excluded[claim_id] = "retracted" if classes == {"retracted"} else "archived"
+    return excluded
+
+
+def _exclusion_counts(
+    conn: psycopg.Connection, report: IntegrityReport, project_ids: Sequence[str]
+) -> None:
+    """Informational support overlay: excluded claims and their ledger blocks.
+
+    Exclusion is not a chain error: the append-only chain is intact, the rows
+    are simply no longer support.  Counts only; nothing here changes ``ok``.
+    """
+
+    total_claims = 0
+    total_blocks = 0
+    for pid in project_ids:
+        excluded = excluded_claims(conn, pid)
+        if not excluded:
+            continue
+        total_claims += len(excluded)
+        rows = conn.execute(
+            "SELECT count(*) AS n FROM ledger_blocks "
+            "WHERE project_id = %s AND claim_id = ANY(%s::uuid[])",
+            (pid, list(excluded)),
+        ).fetchone()
+        total_blocks += int(rows["n"])
+    report.set_count("excluded_claims", total_claims)
+    report.set_count("excluded_claim_blocks", total_blocks)
+
+
 def verify_ledger(
     conn: psycopg.Connection,
     project_id: UUID | str | None = None,
 ) -> IntegrityReport:
-    """Load stored blocks and verify their chains end to end."""
+    """Load stored blocks and verify their chains end to end.
+
+    Also reports the support overlay (claims excluded because their whole
+    support set is removed) as counts, so a post-removal verification shows
+    both "chain intact" and "these blocks are no longer support".
+    """
 
     if project_id is None:
         rows = conn.execute(
@@ -480,4 +704,9 @@ def verify_ledger(
         ).fetchall()
     blocks = [LedgerBlock.from_row(row) for row in rows]
     report = verify_chain(blocks)
-    return verify_event_references(conn, blocks, report, project_id)
+    report = verify_event_references(conn, blocks, report, project_id)
+    project_ids = (
+        sorted({block.project_id for block in blocks}) if project_id is None else [str(project_id)]
+    )
+    _exclusion_counts(conn, report, project_ids)
+    return report
