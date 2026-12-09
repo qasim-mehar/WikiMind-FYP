@@ -55,7 +55,11 @@ def validate_query_vector(vector: Sequence[float], *, dim: int = EMBED_DIM) -> N
     if len(vector) != dim:
         raise ValueError(f"query vector has dimension {len(vector)}, expected {dim}")
     for component in vector:
-        if not math.isfinite(float(component)):
+        try:
+            value = float(component)
+        except (TypeError, ValueError) as exc:
+            raise ValueError("query vector components must be numbers") from exc
+        if not math.isfinite(value):
             raise ValueError("query vector components must be finite")
 
 

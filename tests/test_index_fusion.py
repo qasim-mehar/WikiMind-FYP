@@ -67,6 +67,29 @@ def test_rrf_fuse_weights_scale_stream_contributions() -> None:
     assert fused[0].score == pytest.approx(2 / 62 + 1 / 61)
     assert fused[1].score == pytest.approx(2 / 61)
 
+    # A zero weight disables the stream instead of emitting score-0 hits.
+    disabled = rrf_fuse({"a": [n1], "b": [n2]}, weights={"b": 0.0})
+    assert [hit.node_id for hit in disabled] == [n1]
+
+
+def test_rrf_fuse_sums_independently_of_stream_order() -> None:
+    """fsum: equal mathematical totals are bit-equal, so the tie-break applies."""
+
+    n1, n2 = _node(1), _node(2)
+    fillers = [_node(100 + index) for index in range(10)]
+    streams = {
+        "a": [n1, n2],
+        "b": [n2, *fillers[:5], n1],
+        "c": [fillers[5], n1, *fillers[6:10], n2],
+    }
+
+    fused = rrf_fuse(streams)
+
+    assert fused[0].per_stream_ranks == {"a": 1, "b": 7, "c": 2}
+    assert fused[1].per_stream_ranks == {"a": 2, "b": 1, "c": 7}
+    assert fused[0].score == fused[1].score
+    assert [hit.node_id for hit in fused[:2]] == [n1, n2]
+
 
 def test_rrf_fuse_ties_break_by_best_rank_then_node_id() -> None:
     n1, n2, n3 = _node(1), _node(2), _node(3)
@@ -80,10 +103,12 @@ def test_rrf_fuse_ties_break_by_best_rank_then_node_id() -> None:
     again = rrf_fuse({"b": [n1, n2], "a": [n2, n1]})
     assert [hit.node_id for hit in again[:2]] == [n1, n2]
 
-    # A duplicate inside one stream keeps only its best (first) rank.
+    # A duplicate inside one stream keeps only its best (first) rank, and
+    # does not consume a rank position from the next distinct hit.
     fused = rrf_fuse({"a": [n3, n3, n1]})
     assert fused[0].per_stream_ranks == {"a": 1}
     assert fused[0].node_id == n3
+    assert fused[1].per_stream_ranks == {"a": 2}
 
 
 def test_rrf_fuse_rejects_bad_parameters() -> None:
@@ -184,10 +209,18 @@ def test_ann_cannot_leak_a_foreign_node_through_a_cross_project_embedding(index_
     version_b = seed_node_version(index_conn, project_b, node_b, "foreign page")
     # Malformed row: the embedding claims project A but points at B's version.
     seed_embedding(index_conn, project_a, version_b, MODEL, basis_vector(0))
+    # Second malformed shape: the version is in A but its node is in B.
+    node_foreign = seed_node(index_conn, project_b, "foreign-node")
+    version_mixed = seed_node_version(
+        index_conn, project_a, node_foreign, "mixed foreign ferret page"
+    )
+    seed_embedding(index_conn, project_a, version_mixed, MODEL, basis_vector(0))
 
     hits = ann_search(index_conn, project_a, basis_vector(0), k=10, model=MODEL)
 
     assert [hit.node_id for hit in hits] == [node_a]
+    # The full-text join is pinned the same way.
+    assert fulltext_search(index_conn, project_a, "ferret") == []
 
 
 # --- Bounded expansion ------------------------------------------------------
@@ -257,6 +290,7 @@ def test_hybrid_fetch_rrf_uses_fused_order(index_conn) -> None:
     assert hits.node_ids == [hit.node_id for hit in expected]
     # Seeds come back from k-hop at depth 0, ranked by node id.
     assert [hit.per_stream_ranks for hit in hits.ranked] == [{"graph": 1}, {"graph": 2}]
+    assert [hit.score for hit in hits.ranked] == pytest.approx([1 / 61, 1 / 62])
 
     union = hybrid_fetch(index_conn, project_id, seed_node_ids=[first, second])
     assert union.ranked == ()

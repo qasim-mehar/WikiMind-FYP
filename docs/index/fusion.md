@@ -25,11 +25,15 @@ arbitrary. Both are order- and scale-sensitive.
 score(node) = sum over streams s containing node of  weight[s] / (k + rank_s(node))
 ```
 
-- Ranks are 1-based; a node repeated in one stream keeps its best rank.
+- Ranks are 1-based over distinct hits; a node repeated in one stream keeps its
+  best rank and does not consume a rank position from the next hit.
 - `k` damps top-rank influence (60 is the standard default). Smaller `k` sharpens
   the winner; larger `k` flattens.
 - `weights` optionally scales a stream; omitted streams weigh `1.0`. Weights must
-  name existing streams and be finite and non-negative.
+  name existing streams and be finite and non-negative; a stream weighted `0` is
+  skipped entirely.
+- Terms are summed with `math.fsum`, so mathematically equal totals are
+  bit-equal regardless of stream order and the documented tie-break applies.
 - Ordering: fused score descending, then best single rank ascending, then node id.
   This is total and deterministic.
 - Returns `RankedHit(node_id, score, per_stream_ranks, status)`.
@@ -57,8 +61,16 @@ carries the `RankedHit` list; the raw per-stream lists are still returned.
   default: they survive but their status surfaces on the hit.
 
 This changes the default behaviour of the shared substrates (previously nothing
-was filtered); QA's downstream claim gathering already excluded these statuses,
-so the change removes wasted seed slots rather than changing answers.
+was filtered). QA's downstream claim gathering already excluded these statuses,
+so tombstoned pages never contributed claims; what changes is the retrieved set
+itself. A tombstoned node can no longer bridge a seed to an active hub, so
+reachability can change, not just seed-slot efficiency. That is the intended
+"tombstoned nodes cannot consume seed slots" behaviour; QA's own ranking policy
+is untouched (RRF adoption in QA is a separate lane).
+
+Note the HNSW caveat: filters are applied after index candidate selection, so a
+corpus dominated by tombstoned rows can return fewer than `k` hits even though
+eligible embeddings exist.
 
 ## Project scoping defense
 
@@ -75,12 +87,15 @@ which preserves the original traversal exactly:
 
 - `max_rows`: cap on the returned hit list, applied after the
   `(depth, node id)` ordering so shallow nodes are kept first.
-- `max_degree`: cap on how many incident edges a node may fan out through per
-  hop, keeping the lowest neighbour ids.
+- `max_degree`: cap on how many distinct neighbours a node may fan out through
+  per hop, keeping the lowest neighbour ids.
 
 Trade-off: a cap can drop a relevant node on a hub-shaped graph. The row cap
 bounds the result size, not the recursive work; the degree guard bounds the fan
-out during the walk.
+out during the walk, but it counts back-edges to already-visited nodes too, so
+it is a safety valve rather than a guarantee of completeness. When both caps
+are unset the emitted SQL is the original unbounded traversal, preserving its
+query plan.
 
 ## Query vector validation
 

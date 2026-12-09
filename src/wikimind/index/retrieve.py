@@ -3,15 +3,18 @@
 Thin, library-only building blocks for the later QA lane. Each substrate
 returns its own deterministic order, and :func:`rrf_fuse` is available as an
 explicit fusion step; :func:`hybrid_fetch` keeps first-seen union as its
-default so existing callers see no change. Every query scopes by
-``project_id`` per schema.md, every version-bearing path additionally scopes
-to a node's CURRENT version (superseded versions never surface), and every
-list is returned in a deterministic order.
+default fusion policy. Every query scopes by ``project_id`` per schema.md,
+every version-bearing path additionally scopes to a node's CURRENT version
+(superseded versions never surface), and every list is returned in a
+deterministic order.
 
 Hits carry the node's ``status`` and, by default, ``archived``/``retracted``
 nodes are excluded from results (``exclude_statuses``); passing an empty
-sequence restores the unfiltered behavior. :func:`k_hop_expansion` also takes
-optional ``max_rows`` / ``max_degree`` caps, both unbounded by default.
+sequence restores the unfiltered behavior. This filter is a deliberate default
+change from the unfiltered substrates of earlier lanes: tombstoned nodes no
+longer consume retrieval slots (and no longer bridge a neighborhood as graph
+hits). :func:`k_hop_expansion` also takes optional ``max_rows`` /
+``max_degree`` caps, both unbounded by default.
 """
 
 from __future__ import annotations
@@ -33,8 +36,6 @@ NODE_STATUSES = ("active", "stale", "superseded", "archived", "retracted")
 DEFAULT_EXCLUDED_STATUSES = ("archived", "retracted")
 # Reciprocal rank fusion constant: k damps the weight of top ranks.
 DEFAULT_RRF_K = 60
-# Postgres LIMIT stand-in for "unbounded" when an optional cap is unset.
-_UNBOUNDED = 2_147_483_647
 
 FusionMode = Literal["union", "rrf"]
 
@@ -145,13 +146,16 @@ def rrf_fuse(
     ``streams`` maps a stream name to its hits, best first; a hit is any
     object with a ``node_id`` attribute, or a bare node id. A node's fused
     score is ``sum(weight_s / (k + rank_s))`` over the streams that returned
-    it, with 1-based ranks and an omitted weight meaning ``1.0``. A node
-    repeated inside one stream keeps only its first (best) rank.
+    it, with 1-based ranks over distinct hits and an omitted weight meaning
+    ``1.0``. A node repeated inside one stream keeps only its first (best)
+    rank. Streams with weight ``0`` are skipped entirely.
 
     Ordering is deterministic: fused score descending, then best single rank
-    ascending, then node id. ``k`` damps the influence of top ranks (the
-    classic default is 60). ``weights`` may only name streams that exist and
-    every weight must be finite and non-negative.
+    ascending, then node id. Scores are summed with :func:`math.fsum`, so
+    mathematically equal totals compare equal regardless of stream order and
+    the documented tie-break actually applies. ``k`` damps the influence of
+    top ranks (the classic default is 60). ``weights`` may only name streams
+    that exist and every weight must be finite and non-negative.
     """
 
     if k < 1:
@@ -165,25 +169,32 @@ def rrf_fuse(
         if not math.isfinite(value) or value < 0:
             raise ValueError(f"weight for stream {name!r} must be finite and non-negative")
 
-    scores: dict[UUID, float] = {}
+    terms: dict[UUID, list[float]] = {}
     per_stream: dict[UUID, dict[str, int]] = {}
     best_rank: dict[UUID, int] = {}
     statuses: dict[UUID, str] = {}
     for name, hits in streams.items():
         weight = float(resolved_weights.get(name, 1.0))
+        if weight == 0:
+            continue
         seen: set[UUID] = set()
-        for rank, hit in enumerate(hits, start=1):
+        rank = 0
+        for hit in hits:
             node_id = _hit_node_id(hit)
             if node_id in seen:
                 continue
             seen.add(node_id)
-            scores[node_id] = scores.get(node_id, 0.0) + weight / (k + rank)
+            rank += 1
+            terms.setdefault(node_id, []).append(weight / (k + rank))
             per_stream.setdefault(node_id, {})[name] = rank
             best_rank[node_id] = min(best_rank.get(node_id, rank), rank)
             status = _hit_status(hit)
             if status is not None:
                 statuses.setdefault(node_id, status)
 
+    # fsum is exactly rounded, so equal mathematical totals are bit-equal
+    # regardless of the order streams contributed their terms.
+    scores = {node_id: math.fsum(node_terms) for node_id, node_terms in terms.items()}
     ordered = sorted(scores, key=lambda node_id: (-scores[node_id], best_rank[node_id], node_id))
     return [
         RankedHit(
@@ -229,9 +240,11 @@ def ann_search(
     components; a bad vector is rejected with ``ValueError`` before it reaches
     Postgres.
 
-    Planner caveat: the current-version filter is applied at scan time, so
-    on pgvector deployments without iterative index scans a corpus with many
-    superseded versions can return fewer than ``k`` current hits.
+    Planner caveat: the current-version, type, and status filters are applied
+    at scan time, after HNSW has selected its candidates. On pgvector
+    deployments without iterative index scans, a corpus dominated by
+    superseded, excluded-type, or tombstoned rows can therefore return fewer
+    than ``k`` hits - even zero - although eligible embeddings exist.
     Correctness is unaffected; completeness at scale is the caveat.
     """
 
@@ -288,9 +301,12 @@ def k_hop_expansion(
     ``archived``/``retracted``; ``()`` disables). Traversal is unaffected: an
     excluded node can still bridge two included ones. ``max_rows`` caps the
     returned list after ordering (shallowest first) and ``max_degree`` caps
-    how many incident edges each node may fan out through per hop, keeping
-    the lowest neighbour ids. Both default to ``None`` (unbounded), which
-    preserves the original traversal exactly.
+    how many distinct neighbours each node may fan out through per hop,
+    keeping the lowest neighbour ids. Both default to ``None`` (unbounded),
+    which preserves the original traversal exactly. The degree guard counts
+    every incident edge, including edges back to already-visited nodes, so it
+    is a safety valve rather than a guarantee that every reachable node is
+    returned.
     """
 
     if hops < 0:
@@ -304,17 +320,13 @@ def k_hop_expansion(
     if not seeds:
         return []
 
-    rows = conn.execute(
-        """
-        WITH RECURSIVE walk(node_id, depth) AS (
-            SELECT n.id, 0
-            FROM nodes n
-            WHERE n.project_id = %s AND n.id = ANY(%s)
-            UNION
+    if max_degree is not None:
+        recursive = """
             SELECT neighbour.node_id, w.depth + 1
             FROM walk w
             JOIN LATERAL (
-                SELECT CASE WHEN e.src_node = w.node_id THEN e.dst_node ELSE e.src_node END
+                SELECT DISTINCT
+                       CASE WHEN e.src_node = w.node_id THEN e.dst_node ELSE e.src_node END
                        AS node_id
                 FROM edges e
                 WHERE e.project_id = %s
@@ -322,7 +334,32 @@ def k_hop_expansion(
                 ORDER BY 1
                 LIMIT %s
             ) neighbour ON TRUE
-            WHERE w.depth < %s
+            WHERE w.depth < %s"""
+        recursive_params: tuple[object, ...] = (project_id, max_degree, hops)
+    else:
+        recursive = """
+            SELECT CASE WHEN e.src_node = w.node_id THEN e.dst_node ELSE e.src_node END,
+                   w.depth + 1
+            FROM walk w
+            JOIN edges e ON e.project_id = %s
+                AND (e.src_node = w.node_id OR e.dst_node = w.node_id)
+            WHERE w.depth < %s"""
+        recursive_params = (project_id, hops)
+
+    # The cap clauses are only emitted when asked for, so the default query is
+    # byte-for-byte the unbounded traversal and keeps its plan.
+    row_limit = "LIMIT %s" if max_rows is not None else ""
+    params: list[object] = [project_id, seeds, *recursive_params, project_id, statuses]
+    if max_rows is not None:
+        params.append(max_rows)
+    rows = conn.execute(
+        f"""
+        WITH RECURSIVE walk(node_id, depth) AS (
+            SELECT n.id, 0
+            FROM nodes n
+            WHERE n.project_id = %s AND n.id = ANY(%s)
+            UNION
+            {recursive}
         )
         SELECT n.id, MIN(w.depth) AS depth, n.slug, n.node_type, n.status
         FROM walk w
@@ -330,18 +367,9 @@ def k_hop_expansion(
         WHERE n.status <> ALL(%s::text[])
         GROUP BY n.id, n.slug, n.node_type, n.status
         ORDER BY 2, n.id
-        LIMIT %s
+        {row_limit}
         """,
-        (
-            project_id,
-            seeds,
-            project_id,
-            max_degree if max_degree is not None else _UNBOUNDED,
-            hops,
-            project_id,
-            statuses,
-            max_rows if max_rows is not None else _UNBOUNDED,
-        ),
+        params,
     ).fetchall()
     return [
         GraphHit(
