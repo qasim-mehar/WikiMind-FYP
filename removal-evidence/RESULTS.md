@@ -44,7 +44,7 @@ claims.
 
 - `tests/test_integrity_removal*.py`, `test_integrity_ledger*.py`,
   `test_integrity_drill.py`: 58 passed.
-- Full suite on the sandbox database: 798 passed (DB-backed and no-DB).
+- Full suite on the sandbox database: 801 passed (DB-backed and no-DB).
 - `ruff check .` and `ruff format --check .`: clean.
 
 ## Regeneration

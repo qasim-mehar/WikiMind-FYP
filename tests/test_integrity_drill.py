@@ -18,9 +18,15 @@ from wikimind.integrity.drill import (
     EXPECTED_SHARED,
     EXPECTED_SURVIVE,
     FRESH_DRILL,
+    run_drill,
     run_drills,
     seed_drill,
 )
+
+
+def _run_one(dsn: str, spec, nonce: str):  # type: ignore[no-untyped-def]
+    with psycopg.connect(dsn, row_factory=dict_row, autocommit=True) as conn:
+        return run_drill(conn, spec, seed=0, nonce=nonce)
 
 
 def test_oracle_meets_the_v0_minimum_coverage() -> None:
@@ -56,6 +62,27 @@ def test_oracle_expectations_are_hand_authored_literals() -> None:
         EXPECTED_SURVIVE,
         EXPECTED_EXCLUDED,
     ]
+
+
+def test_shared_support_claim_survives(test_dsn: str) -> None:
+    outcomes = {claim.key: claim for claim in _run_one(test_dsn, DRILLS[0], "accept-shared").claims}
+    assert outcomes["r-shared"].ok is True
+    assert outcomes["r-shared"].actual == "shared"
+    assert outcomes["k-twin"].ok is True
+
+
+def test_sole_support_claim_is_excluded(test_dsn: str) -> None:
+    outcomes = {claim.key: claim for claim in _run_one(test_dsn, DRILLS[0], "accept-sole").claims}
+    assert outcomes["r-sole"].ok is True
+    assert outcomes["r-sole"].actual == "excluded"
+
+
+def test_paraphrase_leak_is_caught(test_dsn: str) -> None:
+    outcomes = {
+        claim.key: claim for claim in _run_one(test_dsn, DRILLS[3], "accept-paraphrase").claims
+    }
+    assert outcomes["k-paraphrase"].ok is True
+    assert outcomes["k-paraphrase"].actual == "leak-detected"
 
 
 def test_drill_suite_scores_zero_m6(test_dsn: str) -> None:
