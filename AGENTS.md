@@ -15,23 +15,24 @@
 
 ## 0. Read this first — the orientation trap
 
-This repository contains **two different products in its documentation history**. Nearly every
-wrong turn an agent can take comes from confusing them.
+This repository's documentation history contains **two different products**. Nearly every wrong
+turn an agent can take comes from confusing them.
 
-| | **Active project (this repo)** | **Legacy prototype (stale doc)** |
+| | **Active project (this repo)** | **Legacy prototype (git history only)** |
 | --- | --- | --- |
 | Name | WikiMind, product concept **Compendium** | "WikiMind AI" |
-| Document | `README.dev.md`, `DECISIONS.md`, `PROJECT.md`, `docs/contracts/`, `V0-NOTES.md` | `README.md` (root) |
-| Stack | Python 3.11 library + Typer CLI + PostgreSQL 18 + pgvector | Next.js 16 / React 19 / TypeScript / MongoDB / OpenRouter |
+| Where | `README.md` (rewritten 2026-11-24), `README.dev.md`, `DECISIONS.md`, `PROJECT.md`, `docs/contracts/`, `V0-NOTES.md` | the pre-2026-11-24 `README.md`, preserved in git history |
+| Stack | Python 3.11 library + Typer CLI + PostgreSQL + pgvector (local target 18; schema 14+; CI/Docker 16) | Next.js 16 / React 19 / TypeScript / MongoDB / OpenRouter |
 | Data model | versioned knowledge **graph**: nodes, edges, claims, ledgers, passages | documents, chunks, entities, facts, relationships, memory |
-| Build stage | Stage 1 engine (CLI/library only — **no UI, no auth, no graph view**) | deployed web app with chat |
-| Status in this checkout | **Actually implemented** | **Not present** — no `app/`, no `package.json`, no Next.js code here |
+| Build stage | Stage 1 engine (CLI/library product surface; **no product web UI, no auth, no graph view**) | deployed web app with chat |
+| Status in this checkout | **Actually implemented** | **Not present** — the legacy README survives only in git history |
 
-**Rule:** `README.md` is a historical artifact of an earlier prototype. It is **not** a description
-of the code in this checkout. Do not add Next.js code, MongoDB drivers, chunking, or `app/` paths
-because `README.md` mentions them. When `README.md` and the engineering docs disagree, the
-engineering docs win. If you are asked to "fix the web app," stop and clarify — that work is not in
-this repository.
+**Rule:** do not resurrect the legacy prototype: no MongoDB drivers, no `app/` paths, no chunking,
+and never call a node a "chunk". The only Next.js code in this checkout is the **local workspace
+demo at `web/`** (tracked since 2026-12-07), which talks to the FastAPI prototype in
+`src/wikimind/webapp/`; neither is the legacy product and neither is a Stage 1 product interface
+(D14/D15). The product surface remains the `wikimind` CLI and the library API. When the old README
+and the engineering docs disagree, the engineering docs win.
 
 ---
 
@@ -39,15 +40,16 @@ this repository.
 
 When documents conflict, the order below decides. Never treat all `.md` files as equal.
 
-1. **`DECISIONS.md`** — the governing decision log (D1–D14). It explicitly supersedes `PROJECT.md`
+1. **`DECISIONS.md`** — the governing decision log (D1–D15). It explicitly supersedes `PROJECT.md`
    on every item it lists. A decision changes **only** through a new entry here that names the
    entry it replaces. This is the first file to read before any design question.
 2. **`docs/contracts/*.md`** — frozen interface contracts: `schema.md` (database),
    `parsed-document.md` (parser output), `llm-client.md` (model/provider layer). These are the
    shared contracts between lanes; treat them as API law.
-3. **`V0-NOTES.md`** — append-only ruling record (Rulings 1–13; Ruling 14 is recorded in code and
-   commit `9b72aba`). It explains *why* the model pins, cost accounting, and safety guards look the
-   way they do. Read it before touching `src/wikimind/prices.py` or any model pin.
+3. **`V0-NOTES.md`** — append-only ruling record (Rulings 1–32 plus unnumbered addenda, e.g. the
+   Lane 20 addendum; Rulings 29–30 live in lane evidence per Ruling 31(4)). It explains *why* the
+   model pins, cost accounting, and safety guards look the way they do. Read it before touching
+   `src/wikimind/prices.py` or any model pin.
 4. **`PROJECT.md`** — the specification / "agent constitution" (v0.2). Read-only governance. It
    holds the thesis (§1–§4), the data model (§6), the invariants (§6.4), the agent protocols (§10),
    the trust model (§12), and the glossary (§18). Where `DECISIONS.md` supersedes it, the decision
@@ -94,7 +96,7 @@ alert on retractions (Zotero/scite already do).
 
 ```text
                   ┌────────────────────────────────────────────┐
-                  │            Web App (Next.js) — FUTURE     │  ← not built in Stage 1
+                  │            Web App (Next.js) — FUTURE     │  ← product UI not built; local demos in web/ + webapp/
                   │  graph view · chat/query · diff review ·   │
                   │  ingest dropzone · lint dashboard          │
                   └───────────────┬────────────────────────────┘
@@ -115,8 +117,10 @@ alert on retractions (Zotero/scite already do).
                └──────────┘ └──────────┘ └──────────────────┘
 ```
 
-**Stage 1 (what exists now):** a Python library + Typer CLI + Postgres. There is **no web UI, no
-auth, and no graph view**. The product is driven through the `wikimind` command and the library API.
+**Stage 1 (what exists now):** a Python library + Typer CLI + Postgres. There is **no product web
+UI, no auth, and no graph view** (D14). Local-only developer interfaces do exist: the FastAPI
+prototype in `src/wikimind/webapp/` and the Next.js workspace demo in `web/` (D15). The product is
+driven through the `wikimind` command and the library API.
 
 **Component responsibilities:**
 
@@ -128,7 +132,9 @@ auth, and no graph view**. The product is driven through the `wikimind` command 
 - **Runtime** — agent + jobs table; durable, resumable, single-writer per project.
 - **Index / Render** — embedding store + retrieval substrates, and deterministic node-version
   materialization (Ruling 14).
-- **Future:** `serve/` (query/answer/export) and `integrity/` (lint/removal/entailment) — see §7.
+- **Future:** `serve/` (query/answer/export) only. `integrity/` is implemented (lint, removal,
+  ledger, provenance, cost mirror); local interfaces are `webapp/` (FastAPI) and `web/` (Next.js
+  demo) — see §7.
 
 **The two-level compile (D2):**
 
@@ -194,7 +200,7 @@ Terms are load-bearing; do not synonymize.
 | Term | Exact meaning |
 | --- | --- |
 | **Source (document)** | An immutable raw file (PDF, HTML, note) in object storage. Never modified; never enters the graph as text. |
-| **Node (page)** | A unit of distilled knowledge with identity, frontmatter, body, and edges. Types: `reference`, `entity`, `concept`, `synthesis`, `memory`. Never call it a "chunk." |
+| **Node (page)** | A unit of distilled knowledge with identity, frontmatter, body, and edges. Conceptual types `reference`, `entity`, `concept`, `synthesis`, `memory`; the database enum is `citation`, `entity`, `concept`, `synthetic`, `memory` (`reference`↔`citation`, `synthesis`↔`synthetic`). Never call it a "chunk." |
 | **Edge** | A typed, provenance-bearing relationship between two nodes. |
 | **Passage** | An addressable, content-hash-anchored span of a reference node (Level 1). |
 | **Claim** | A unit of assertion with an anchor quote/span; identified by a deterministic `claim_id`. |
@@ -207,11 +213,14 @@ Terms are load-bearing; do not synonymize.
 | **Proposal** | Pending agent edit awaiting approval (the productized pull request); never holds the writer lock (D9). |
 | **Lint** | Scheduled health pass (contradictions, orphans, staleness, duplicates, memory compaction). |
 | **Tombstone** | An archived node/document — excluded from answers, retained in history. |
-| **Filtered replay** | Full rebuild by re-running distillation, skipping specified documents. The only exact hard-delete semantics. |
+| **Filtered replay** | Full rebuild by re-running distillation, skipping specified documents. The only exact hard-delete semantics. (This is the removal-policy sense; D5's warning still applies — say "regeneration" for LLM re-runs and reserve "replay" for deterministic rebuilds from stored payloads.) |
 | **Dirty-page update** | Touching only pages whose claims a new source affects. |
 | **Trust tier** | Derived label (high/medium/low) from source credibility, verification, corroboration. |
 | **Progressive disclosure** | Cheap projection (types + descriptions) first; full bodies only for selected nodes. |
 | **Replay / Regeneration / Tombstone** | Replay = deterministic, from stored event payloads. Regeneration = re-run the LLM. Tombstone = archived node in history. Never conflate (D5). |
+| **Conversation / message** | Append-only memory-graph thread and its turns (`conversations`, `messages`); context for multi-turn QA, never knowledge content (D15). |
+| **Brief** | Derived living summary state of a conversation (`conversations.brief`), exportable as OKF; records signals, never confidence scores (D15). |
+| **Chat proposal** | Gated crystallisation proposal (G1 summary→memory, G2 answer→synthesis) awaiting human decision; never holds the writer lock (D9/D15). |
 
 **Edge type enum:** `relates_to`, `part_of`, `supports`, `contradicts`, `supersedes`, `cites`,
 `authored_by`, `uses`, `measured_by`. New types MUST be added to the schema contract first.
@@ -238,6 +247,7 @@ Read the source documents for exact wording; this table is a memory aid only.
 | **D12** | Accuracy first, then cost, with fixed levers: Flash for distillation, Pro for answer/entailment; dirty-page updates; append ledger rows; render prose on read; cap drill-down passages; cache L1. |
 | **D13** | Target user = evidence-synthesis researcher; pitch = "your synthesis stays current as the literature changes." |
 | **D14** | Engine first, measurement later. V0 pre-build gate retired; `V0_PROTOCOL.md` survives as the spec for the full evaluation; mini-check (~30 Q) after the engine answers end-to-end; Stage 1 = Python library + CLI + Postgres. |
+| **D15** | Conversational research memory (CRM-1): conversations/messages are memory-graph state, never knowledge content; multi-turn QA = classify → rewrite → qa-v1 compose → machine-verified citations; crystallisation gated and human-confirmed; supplements D14 on the existing CLI and local-only web surfaces. |
 
 **Rulings (governance `V0-NOTES.md`):** R1 `git init -b main` authorized; R3 M3b 80–90% repair band
 inserted pre-freeze; R5/R8/R10/R12/R13 model stack evolution; R6 shadow cost at production list
@@ -249,7 +259,8 @@ materialize node versions (`render/`, commit `9b72aba`). **R25** fixed the V0
 acceptance rubric; **R28** reconciled push scope (agent pushes lane branches only;
 human merges and pushes main); **R30** amended runaway-generation cost accounting;
 **R31** added the Gate C evidence-manifest rule (every listed path must be
-git-tracked). Any model-pin change requires a new ruling naming its predecessor.
+git-tracked); **R32** pinned the CRM-1 prompts (`qa-v1`, `qa-rewrite-v1`, `qa-summarise-v1`) while
+keeping `qa-v0` byte-identical. Any model-pin change requires a new ruling naming its predecessor.
 
 **Current pins (`src/wikimind/prices.py` — single source of truth):**
 
@@ -263,12 +274,16 @@ git-tracked). Any model-pin change requires a new ruling naming its predecessor.
 
 ## 7. Implementation status and repository map
 
-**Honest status:** Gate A (foundation) is done; the engine is largely built and Lanes 7–17 have
-landed on `main`. Gate B remains incomplete: `src/wikimind/serve/` does not exist yet. The
-`v0-fixtures` corpus compile is complete (229/229 units). Lanes 13/14 produced the mini-check and
-single-arm V0 evaluation evidence; the full two-arm evaluation under `V0_PROTOCOL.md` is still ahead
-(D14). Lane 17 added a **local-only** web prototype (`src/wikimind/webapp/`) — no auth, loopback-bound,
-not the Stage 1 product interface.
+**Honest status (verified 2026-12-09 at `baf4f7a`):** Gate A (foundation) is done and the engine is
+largely built. Lanes 7–21 and the CRM-1 conversational campaign have landed on `main` except Lane 20
+(faithfulness measurement), whose branch is deliberately unmerged after its pre-registered gate
+FAILED. `src/wikimind/serve/` still does not exist: the query/answer surface was delivered in
+`qa/` instead, so whether the original Gate B criteria in `docs/lanes/PLAN.md` are met is a human
+assessment, not something this file settles. The `v0-fixtures` corpus compile completed at 229/229
+units (snapshot at the pre-Lane-18 tip; see §12). Lanes 13/14 produced the mini-check and single-arm
+V0 evidence; the full two-arm evaluation under `V0_PROTOCOL.md` is still ahead (D14). Local-only
+interfaces exist: the FastAPI prototype (`src/wikimind/webapp/`) and the Next.js workspace demo
+(`web/`); neither is the Stage 1 product interface.
 
 ### What is implemented
 
@@ -281,43 +296,69 @@ not the Stage 1 product interface.
 | `compile/` | Five-stage pipeline (analyze → dedup → write → judge → commit), deterministic IDs, pinned prompts, provenance-carrying commits, unit short-circuit, CLI + project/document registration. |
 | `index/` | Embedding store, incremental current-version indexer, ANN/FTS/k-hop/hybrid retrieval **substrates** (no ranking/fusion policy yet), CLI. |
 | `render/` | Deterministic node rendering, append-only version materialization (Ruling 14), backfill with repair, CLI. |
-| `integrity/` | Lint, contradiction/staleness checks, removal workflow (tombstone / retracted / guarded duplicate), post-removal leak scan, entailment sampling, reconciliation, CLI (Lane 8, CI #35; removal from Lane 12). |
-| `qa/` | Answer path: hub-aware retrieval, composition and quote verification, `ask` CLI, golden set (Lanes 7 and 9). |
+| `integrity/` | Lint, contradiction/staleness checks, removal workflow (tombstone / retracted / guarded duplicate), post-removal leak scan, ledger verification, answer-citation verification (claim existence + `document_slug` only), `cost_events` mirror/importer, reconciliation, CLI (Lane 8, CI #35; removal Lane 12; cost mirror Lane 15). |
+| `qa/` | Answer path: hub-aware retrieval, composition and quote verification, `ask` CLI and chat REPL; multi-turn conversational engine (classify → rewrite → `qa-v1` compose); golden sets (Lanes 7, 9, 11; CRM-1). |
+| `chat/` | CRM-1 memory graph: append-only conversations/messages store, living brief, gated promotion (G1/G2), OKF conversation export (G3) (D15/Ruling 32). |
 | `ingest/` | One-command `wikimind add` flow (extract → estimate → confirm → compile), idempotent unit markers, shadow-cost preview (Lane 16). |
-| `webapp/` | Local-only FastAPI prototype: documents/add/ask pages, loopback bind, isolated cost ledger (Lane 17). |
+| `webapp/` | Local-only FastAPI prototype: documents/add/ask/claims pages, conversation and proposal JSON endpoints, loopback bind, isolated cost ledger (Lane 17; CRM-1 endpoints). |
 
 **Planned / not implemented:** `src/wikimind/serve/` (query traversal, page reading, answer
-synthesis, export/import) exists only in `docs/lanes/PLAN.md`; `src/wikimind/webapp/` is a local
-developer prototype, not `serve/`. `node_redirects` exists in the schema
-but has no application write path yet. `llm/cost.py::DbCostSink` is an explicit `NotImplementedError`
-stub — the cost ledger today is `costs.jsonl` on disk, not the `cost_events` table. The `integrity/`
-package is **implemented**, not planned: it landed with Lane 8 (CI #35), writes `jobs`,
-`ledger_blocks`, and `events`, and now hosts the end-to-end removal workflow.
+synthesis, export/import) exists only in `docs/lanes/PLAN.md`. `node_redirects` exists in the schema
+but has no application write path yet. `llm/cost.py::DbCostSink` is still an explicit
+`NotImplementedError` stub, but `cost_events` is no longer unwritten: `integrity/costs.py` mirrors
+every emitted event into it when `WIKIMIND_COST_DB_MIRROR` is set, and `wikimind integrity
+import-costs` backfills a historical JSONL ledger; `costs.jsonl` remains the append-of-record
+(Ruling 11). The `integrity/` package is **implemented**: it landed with Lane 8 (CI #35), writes
+`jobs`, `ledger_blocks`, and `events`, and hosts the end-to-end removal workflow.
 
-**Lane plan (`docs/lanes/PLAN.md`)** — the actual merge history extended the original area lanes:
+**Lane history** — `docs/lanes/PLAN.md` is the original plan; the actual merge history extended it:
 `lane/0-trunk` → `lane/1-parse` → `lane/2-models` → `lane/3-compile` → `lane/4-index` →
 `lane/5-versions` (`render/`) → `lane/6-hygiene` → `lane/7-qa` → `lane/8-integrity` →
 `lane/9-remediation` → `lane/10-standing-docs-sync` → `lane/11-qa-recall` → `lane/12-removal` →
 `lane/13-mini-check` → `lane/14-v0-eval` → `lane/15-hygiene` → `lane/16-ingestion` →
-`lane/17-interface`. The plan document still describes the earlier L4=serve / L5=integrity split;
-treat the code and git history as authoritative for what has landed, and the plan for what remains.
-Lanes own their files: stay inside your lane, read anything, write only your lane's files, never
-edit another lane's `pyproject.toml`.
+`lane/17-interface`, then `lane/18-runaway-guard` (output cap), `lane/19-reasoning` (default-off
+reasoning pass; evaluation delta 0.000), `lane/21-deploy` (Docker demo stack), and the CRM-1
+campaign P0–P8 (conversations/memory, multi-turn QA, web chat, eval harness, FastAPI endpoints, CLI
+continuity, crystallisation/OKF; D15/Ruling 32). `lane/20-faithfulness` is **unmerged by design**
+(gate FAIL; evidence lives on `origin/lane/20-faithfulness`). A P1–P12 prompt campaign is drafted in
+`docs/prompts/` but not delivered as of this writing. The plan document still describes the earlier
+L4=serve / L5=integrity split; treat the code and git history as authoritative for what has landed,
+and the plan for what remains. Lanes own their files: stay inside your lane, read anything, write
+only your lane's files, never edit another lane's `pyproject.toml`.
 
 ### Other top-level content
 
 - `migrations/` — `000_enable_vector.sql`, `001_schema_v1.sql`, `002_channels_per_document.sql`,
-  `003_compile_runs.sql`, `004_compile_units.sql`. Migrations keep LF endings on Windows.
-- `tests/` — 57 test files (536 DB tests; no-DB: 371 passed + 165 skipped) covering DB/config/migrations/locks/checks, parse contract and
-  golden fixtures, LLM secrets/cost/retry/judge/fakes, compile pipeline, index, render, QA, ingest,
-  webapp. DB tests skip cleanly when `WIKIMIND_DB` is unset or unreachable; tests never need keys or network.
-- `docs/contracts/` — frozen `schema.md`, `parsed-document.md`, `llm-client.md`.
-- `docs/lanes/PLAN.md`, `docs/runbooks/morning-run.md`, `docs/v0/interview-script.md`.
-- `lane13-evidence/`, `lane14-evidence/` — mini-check and single-arm V0 evaluation evidence;
-  `lane14-evidence/SHA256SUMS.txt` is the CRLF manifest (Gate C rule, Ruling 31).
-- `data/` — morning-run logs, archived cost ledgers, and the ~68 MB Retraction Watch CSV plus a
-  Semantic Scholar probe (V0 corpus material, legal sources only).
-- `costs.jsonl` — append-only shadow-cost ledger (~1,384 events, ≈ $1.50 shadow, $0 actual).
+  `003_compile_runs.sql`, `004_compile_units.sql`, `005_conversations.sql`. Migrations keep LF
+  endings on Windows.
+- `tests/` — 67 test files, 771 cases collected (`.venv/bin/python -m pytest --collect-only`,
+  2026-12-09 at `baf4f7a` on the tracked tree, with no untracked test files and from a directory
+  without the checkout's `.env`). Without a database: 503 passed + 268 skipped (the 268 skips are
+  all DB tests). With a database the DB tests run (CRM-1 verification recorded 768 passed at
+  `aba57a6`, before the last three cases; `docs/design/crm1-verification-report.md`). Coverage:
+  DB/config/migrations/locks/checks, parse contract and golden fixtures, LLM
+  secrets/cost/retry/judge/fakes, compile pipeline, index, render, QA, chat, ingest, webapp. DB
+  tests skip cleanly when `WIKIMIND_DB` is unset or unreachable; tests never need keys or network.
+  (Running from the repo root with a local `.env` holding real keys makes the two
+  `test_missing_key_raises` cases fail; CI has no `.env`.)
+- `docs/contracts/` — frozen `schema.md`, `parsed-document.md`, `llm-client.md`;
+  `docs/design/` holds the CRM-1 contract, prompts and verification report; `docs/prompts/` the
+  P1–P12 campaign prompts; also `docs/lanes/PLAN.md`, `docs/runbooks/morning-run.md`,
+  `docs/v0/interview-script.md`.
+- `lane13-evidence/`, `lane14-evidence/`, `lane18-evidence/`, `lane19-evidence/` and
+  `lane19-costs.jsonl` — evaluation evidence; `lane14-evidence/SHA256SUMS.txt` is the CRLF manifest
+  (Gate C rule, Ruling 31). Lane 20 evidence lives on `origin/lane/20-faithfulness`, not here.
+- `data/` (local, untracked) — morning-run logs, archived cost ledgers, and the webapp
+  ledger/uploads when present. The ~68 MB Retraction Watch CSV and Semantic Scholar probe are V0
+  corpus material (legal sources only) and may be absent from a checkout.
+- `costs.jsonl` (repo root) — local, gitignored append-only shadow-cost ledger; it is not
+  reproducible from a checkout, so no count is quoted here. Tracked historical ledgers are in the
+  evidence directories above.
+- `web/` — local Next.js 16 / React 19 workspace UI over the FastAPI prototype (engine mode by
+  default; `WIKIMIND_WEB_MODE=demo` for offline demo data), with its own node tests (`npm test`).
+  It is not the legacy prototype.
+- `Dockerfile`, `compose.yaml`, `docker/` — optional local/demo Docker stack for the webapp
+  (Lane 21); see `docker/README.md`. Not a public deployment.
 - `.github/workflows/ci.yml` — ruff, pytest (with pgvector service), pytest-no-db.
 - `V0-NOTES.md`, `V0_PROTOCOL.md`, `PRE_REGISTRATION.md`, `PROJECT.md`, `DECISIONS.md` — governance.
 
@@ -346,10 +387,11 @@ JSONB — for provenance and cross-table integrity. `DECISIONS.md` wins on confl
 | `edge_sources` | PK `(edge_id, claim_id)` — claim-level edge provenance (mandatory; verified by `db check`). |
 | `node_sources` | PK `(node_id, document_id)` — page-level provenance. |
 | `embeddings` | `node_version_id`, `model`, `vec vector(384)`, `UNIQUE(node_version_id, model)`, HNSW cosine index. |
-| `cost_events` | `job_id`, `call_site`, `model`, `in_tokens`, `out_tokens`, `unit_price`, `shadow_cost_usd`, `meta JSONB`. Schema exists; app does not write it yet. |
+| `cost_events` | `job_id`, `call_site`, `model`, `in_tokens`, `out_tokens`, `unit_price`, `shadow_cost_usd`, `meta JSONB`. Written by the `integrity/costs.py` mirror (when `WIKIMIND_COST_DB_MIRROR` is set) and by `integrity import-costs`; `costs.jsonl` stays the append-of-record. |
 | `events` | `id BIGSERIAL`, `kind`, `data JSONB`, `created_at` — append-only audit log. |
 | `compile_runs` | `started_at`, `finished_at`, `status`, `stats JSONB` — one row per `wikimind compile`. |
 | `compile_units` | PK `(document_id, channel_id, compile_version)`, `run_id`, `compiled_at` — unit short-circuit marker. |
+| `conversations`, `messages`, `chat_proposals` | CRM-1 memory-graph tables (migration 005, D15): append-only messages, living brief/summary on conversations, gated proposals. Not knowledge-graph provenance; discussed in `docs/contracts/schema.md`'s CRM-1 amendment. |
 
 **Why this shape (do not relitigate without a ruling):** no MongoDB — edges/provenance need FK
 integrity and atomic 10–15-node ingests; no Neo4j yet — traversal is shallow, recursive CTEs
@@ -374,7 +416,7 @@ These are the behaviors the system is being built to implement. An agent operati
 
 **Ingest (one source):** enqueue a job serialized per project → fetch raw → parse (GROBID for academic PDFs, HTML to markdown, plain text) → **distill** with a Flash-tier model → identify-or-mint entities/concepts (FTS + embedding + schema disambiguation; flag rather than guess a merge) → mint the 1:1 reference node → write provenance-bearing edges (contradictions get `contradicts` edges, never a silent winner) → **dirty-page discipline** (only touch pages this source affects) → emit events → land edits as proposals in review mode, else auto-merge → report an ingest summary such as "touched 12 pages, 2 contradictions flagged". The Stage 1 CLI exposes the implemented subset as `wikimind add` (extract → cost preview → confirm → compile, idempotent by unit markers); see §10.
 
-**Query (one question):** resolve anaphora using memory → read the lightweight projection → select entry nodes by search (not a full node list) → traverse edges 1–2 hops → read full bodies only of selected nodes → **sufficiency check: never fabricate to close a gap** → synthesize with citations (node IDs + source documents) → quote-level verification (M2) → file durable answers back as `synthesis` nodes → remember a session summary. Trust tier and status MUST surface on every cited claim.
+**Query (one question):** resolve anaphora using memory → read the lightweight projection → select entry nodes by search (not a full node list) → traverse edges 1–2 hops → read full bodies only of selected nodes → **sufficiency check: never fabricate to close a gap** → synthesize with citations (node IDs + source documents) → quote-level verification (M2) → file durable answers back as `synthesis` nodes → remember a session summary. Trust tier and status MUST surface on every cited claim. CRM-1 (D15) implements this as a conversational layer: deterministic classify → metered follow-up rewrite → retrieval on the standalone question → `qa-v1` compose → machine-verified citations; `qa-v0` and `answer_question` stay byte/behaviour-identical (Ruling 32).
 
 **Lint:** unresolved `contradicts` edges · orphans with no inbound edges (except references) · concepts mentioned on 3 or more pages but lacking their own node · nodes past `stale_after` · near-duplicate entity nodes (merge candidates) · edges/nodes whose sources reference archived/retracted documents (mark claims unsupported) · memory past compaction threshold. Lint produces **findings and proposals, not silent fixes**.
 
@@ -392,7 +434,7 @@ These are the behaviors the system is being built to implement. An agent operati
 
 ## 10. Development workflow
 
-**Prerequisites:** Python 3.11.x specifically (3.12+ changes Neumaier summation and shifts FakeEmbedder pinned digests by 1 ULP); local PostgreSQL 18 on `localhost:5432` with pgvector; role `wikimind` (non-superuser, `CREATEDB`); template database `wikimind_template` (owner `wikimind`, `vector` installed, `IS_TEMPLATE`) so databases can be created `WITH TEMPLATE` since the role cannot run `CREATE EXTENSION`. On Windows invoke the interpreter explicitly (`.\.venv\Scripts\python.exe`); shell activation is not assumed. No Docker locally; CI uses a `pgvector/pgvector:pg16` service container.
+**Prerequisites:** Python 3.11.x specifically (3.12+ changes Neumaier summation and shifts FakeEmbedder pinned digests by 1 ULP); local PostgreSQL 18 on `localhost:5432` with pgvector; role `wikimind` (non-superuser, `CREATEDB`); template database `wikimind_template` (owner `wikimind`, `vector` installed, `IS_TEMPLATE`) so databases can be created `WITH TEMPLATE` since the role cannot run `CREATE EXTENSION`. On Windows invoke the interpreter explicitly (`.\.venv\Scripts\python.exe`); shell activation is not assumed. The default dev loop needs no Docker; an optional local/demo Docker stack for the webapp exists (`Dockerfile`, `compose.yaml`, `docker/README.md`, Lane 21), and CI uses a `pgvector/pgvector:pg16` service container.
 
 **Setup (Windows):**
 ```powershell
@@ -411,7 +453,7 @@ GEMINI_API_KEY=
 OPENROUTER_API_KEY=
 WIKIMIND_GROBID_URL=
 ```
-The config loader reads `WIKIMIND_DB`, `GEMINI_API_KEY`, `OPENROUTER_API_KEY`, `WIKIMIND_GROBID_URL`; real environment variables win over `.env`. `wikimind.config.redact()` and `wikimind.llm.secrets.redact()` are available for diagnostics. Other env controls: `WIKIMIND_ENV_FILE`, `WIKIMIND_COSTS_PATH`, `WIKIMIND_LIVE=1` (required for live smoke/compile), `WIKIMIND_COMPILE_DELAY`.
+The config loader reads `WIKIMIND_DB`, `GEMINI_API_KEY`, `OPENROUTER_API_KEY`, `WIKIMIND_GROBID_URL`; real environment variables win over `.env`. `wikimind.config.redact()` and `wikimind.llm.secrets.redact()` are available for diagnostics. Other env controls: `WIKIMIND_ENV_FILE`, `WIKIMIND_COSTS_PATH`, `WIKIMIND_LIVE=1` (required for live smoke/compile), `WIKIMIND_COMPILE_DELAY`, `WIKIMIND_QA_PROJECT` (default `ask` project), `WIKIMIND_COST_DB_MIRROR` (opt-in `cost_events` mirror; never arm it against the live corpus), the webapp's `WIKIMIND_WEB_DB/PROJECT/COSTS_PATH/UPLOAD_DIR/HOST/PORT/EMBEDDER/PUBLIC`, and the Next.js demo's `WIKIMIND_ENGINE_URL` / `WIKIMIND_WEB_MODE`.
 
 **Database workflow:**
 ```powershell
@@ -446,8 +488,12 @@ wikimind document list <project> [--dsn]
 wikimind compile <project> [--dsn] [--costs-path PATH] [--delay N] [--min-score 0..5]
 wikimind index <project> [--dsn] [--batch-size N] [--costs-path PATH]
 wikimind render backfill <project> [--dsn]
+wikimind ask <question> [--project P] [--dsn] [--top-k N] [--hops N] [--max-claims N] [--json] [--conversation UUID] [--new-conversation]
+wikimind chat [--project P] [--dsn] [--conversation UUID]          # conversation REPL
+wikimind conversations list|show [--dsn]
+wikimind integrity check|import-costs|verify-answer|contradictions|remove|leaks|verify-ledger ...
 ```
-Standalone module entry points also exist: `python -m wikimind.parse.cli`, `.index.cli`, `.render.cli`, `.llm.cli`. `compile` requires `WIKIMIND_LIVE=1`.
+Standalone module entry points also exist: `python -m wikimind.parse.cli`, `.index.cli`, `.render.cli`, `.llm.cli`, and `python -m wikimind.webapp` for the local interface. `compile` requires `WIKIMIND_LIVE=1`. The root app also accepts `--force` (override the live-corpus cost-mirror guard); `ask` and `chat` share retrieval options (`--top-k`, `--hops`, `--max-claims`, `--max-attempts`, `--json`). The Next.js workspace demo runs with `cd web && npm install && npm run dev` (`:3000`; engine mode against the FastAPI service on `:8000`, or `WIKIMIND_WEB_MODE=demo`).
 
 `wikimind add` (Lane 16) is the one-command ingest path: extract → estimate → confirm → compile, with visible stage progress and a conservative shadow-cost preview before any LLM call (`--yes` accepts it non-interactively). Re-adding compiled files is a no-op because the engine's unit markers and deterministic claim IDs suppress duplicate work and claims; `--force` clears those markers to re-run distillation (regeneration, not replay — dedup still prevents duplicate claims). The low-level `document add` + `compile` pair remains for scripted control.
 
@@ -481,10 +527,17 @@ git worktree add ../wikimind-<lane> <branch>
 | L15 hygiene | — (merged) | `lane/15-hygiene` | cost-mirror guard, `.gitignore` anchor, golden-set note |
 | L16 ingestion | — (merged) | `lane/16-ingestion` | `src/wikimind/ingest/`, `wikimind add` CLI |
 | L17 interface | — (merged) | `lane/17-interface` | `src/wikimind/webapp/` local-only prototype |
+| L18 runaway guard | — (merged) | `lane/18-runaway-guard` | `llm/guard.py` output cap |
+| L19 reasoning | — (merged) | `lane/19-reasoning` | default-off reasoning pass (`src/wikimind/qa/reasoning.py`) |
+| L20 faithfulness | `..\WikiMind-L20` | `lane/20-faithfulness` | dual-arm faithfulness measurement — **UNMERGED** (gate FAIL) |
+| L21 deploy | — (merged) | `lane/21-deploy` | `Dockerfile`, `compose.yaml`, `docker/`, `.env.example` |
+| CRM-1 P0–P8 | `..\WikiMind-CRM*` | `lane/crm1-*` | `chat/`, conversational QA, migration 005, webapp endpoints, `web/` chat, eval harness, CLI continuity, crystallisation/OKF (D15/Ruling 32) |
+
+The table is a historical record: most rows are merged; a row marked UNMERGED still has its branch.
 
 Rules for every lane: stay inside your owned files (read anything, write only your lane's files); never edit another lane's `pyproject.toml` (L0 declares all dependencies); use your own database (`wikimind_l0` for L0; test databases are per-session); make small present-tense commits (e.g. `db: add migration runner`); the agent may commit and push lane branches, but **never force-push** or rewrite published history (Ruling 28(1)/(3)); merges into main and pushes of main are human actions (Ruling 28(1)); if blocked for about 30 minutes, commit WIP, report `BLOCKED`, and stop.
 
-**Merge ritual (human):** merge `lane/0-trunk` first from an up-to-date `main`, then the area lanes (their `<area>/cli.py` sub-apps mount automatically through the static import list in `src/wikimind/cli.py`). After each merge: reinstall, `db migrate`, `db check`, pytest, ruff. Resolve conflicts in favour of the schema contract and decision log. CI runs ruff and pytest against a pgvector service with `WIKIMIND_DB` set; embedder tests use `pytest.importorskip` and torch is absent in CI.
+**Merge ritual (human):** merge `lane/0-trunk` first from an up-to-date `main`, then the area lanes (their `<area>/cli.py` sub-apps mount automatically through the static import list in `src/wikimind/cli.py`). After each merge: reinstall, `db migrate`, `db check`, pytest, ruff. Resolve conflicts in favour of the schema contract and decision log. CI runs ruff in its own job and pytest against a pgvector service with `WIKIMIND_DB` set; embedder tests inject a fake model and `sentence-transformers` is imported lazily, so torch is absent in CI.
 
 **Common troubleshooting:** the `vector` extension permission issue is solved by creating databases from `wikimind_template`; a hash mismatch is an error, not a prompt to edit `schema_migrations`; on Windows keep LF endings in migrations (`git config core.autocrlf false` or a `.gitattributes` rule); tests skipped means `WIKIMIND_DB` is unset/unreachable or lacks `CREATEDB`; an `ImportError` at CLI startup is expected for a lane that has not merged yet.
 
@@ -496,7 +549,7 @@ Rules for every lane: stay inside your owned files (read anything, write only yo
 - Never edit frozen documents from a lane branch (`DECISIONS.md`, `PROJECT.md`, `V0_PROTOCOL.md`, `PRE_REGISTRATION.md`, `docs/contracts/`). `V0-NOTES.md` is append-only. A change needs explicit human authorization and a new dated entry naming what it replaces.
 - Worktree isolation is mandatory (standing rule in §10): each executor session MUST use its own worktree (`git worktree add ../wikimind-<lane> <branch>`) or a fresh clone. Sharing a checkout between concurrent agents is PROHIBITED; violation is an automatic STOP and re-verification of every commit in the affected session.
 - Stay inside your lane's files. Do not touch another lane's code or `pyproject.toml`. The agent may commit and push lane branches (Ruling 28(1)); never force-push or rewrite published history (Ruling 28(3)). Merges into main and pushes of main are human actions only.
-- If asked to build a web UI, auth, or graph view, note that these are out of Stage 1 scope and require a human decision. The Lane 17 `src/wikimind/webapp/` prototype is the narrow exception already authorized: local-only, loopback-bound, no auth; it is a developer tool, not the Stage 1 product interface.
+- If asked to build a product web UI, auth, or graph view, note that these are out of Stage 1 scope and require a human decision (D14). The local-only exceptions already authorized are `src/wikimind/webapp/` (FastAPI, Lane 17), `web/` (Next.js workspace demo), and the CRM-1 conversational layer on those surfaces (D15): the two web surfaces bind loopback with no auth, and none of these is the Stage 1 product interface.
 
 **Terminology**
 - Never call a node a "chunk." Use the vocabulary in §5 exactly. Do not say "replay" when you mean regeneration.
@@ -510,7 +563,7 @@ Rules for every lane: stay inside your owned files (read anything, write only yo
 **Data integrity**
 - Take `with_writer_lock(project_id)` before any mutation. Every query/search filter by `project_id`.
 - Every edge MUST have provenance in `edge_sources`; every node MUST have a supporting source (except memory nodes). Do not bypass these invariants.
-- Append-only stores (`events`, `node_versions`, `costs.jsonl`) are never mutated in place. Every node write creates a new version.
+- Append-only stores (`events`, `node_versions`, `messages`, `costs.jsonl`) are never mutated in place. Every node write creates a new version.
 - Determinism is a contract: content-hash IDs use NFC + whitespace normalization and the `\x1f` separator; golden SHA-256 tests and `PYTHONHASHSEED`-independent IDs protect it. Keep migrations LF on Windows.
 
 **Models & cost**
@@ -523,13 +576,42 @@ Rules for every lane: stay inside your owned files (read anything, write only yo
 
 ---
 
-## 12. Operational state (as of 2026-11-27)
+## 12. Operational state (snapshot)
 
-- Branch `main` tracks `origin/main`; tip `c798dda` after the human `--no-ff` merges of lanes 13–17 in that order. CI green: DB pytest 536 passed; no-DB pytest 371 passed + 165 skipped; ruff check and format check clean.
-- The `v0-fixtures` corpus compile is **complete: 229/229 units** (unchanged by the evidence lanes). Verified read-only against `wikimind_live_l3`: documents 4, claims 530, edges 1593, compile_units 229, cost_events 1427. `costs.jsonl` holds **1,434 events** (~$1.51 shadow cost, $0 actual), dominated by `compile.write` / `compile.judge` / `compile.analyze`. Daily OpenRouter `:free` caps produced HTTP 429 stops and Gemini 503 retries recorded in `data/morning-run-*.log`.
-- Lane 13 archived the ~30-question mini-check in `lane13-evidence/`; Lane 14 completed the single-arm two-window V0 evidence run in `lane14-evidence/` (150 answers; 78 PASS / 72 FAIL; M3b 0.825; M1/M2 N/A). The full two-arm evaluation under `V0_PROTOCOL.md` is still ahead (D14); CI thresholds apply only to the full run.
-- `lane14-evidence/costs.jsonl` is now git-tracked at digest `6fef9a4f…dcdbf068`; its CRLF manifest SHA-256 is `dbaeae79…cea1cc` (Ruling 31).
-- Corpus material in `data/v0/` must stay legal sources only (Semantic Scholar, arXiv, Retraction Watch).
+**Current snapshot, re-verified 2026-12-09 at `baf4f7a` (main tip):**
+
+- `main` is at `baf4f7a` ("feat(web): serve the workspace UI from the real local engine"); the
+  Python suite collects 771 cases across 67 files and, without a database, runs 503 passed +
+  268 skipped (§7 has the command and the local `.env` caveat). Untracked local artifacts
+  (e.g. `data/`, `docs/prompts/`, `tools/`) are not part of the commit.
+- CRM-1 (D15/Ruling 32) is merged and verified: `docs/design/crm1-verification-report.md` records
+  768 passed with a database at `aba57a6` (2026-12-08). Migration 005 is the latest.
+- `serve/` still does not exist (the query surface lives in `qa/`); Gate B status is a human
+  assessment against `docs/lanes/PLAN.md`. Lane 20 is the only unmerged historical lane
+  (`origin/lane/20-faithfulness`, gate FAIL; its addendum is in `V0-NOTES.md`); the P1–P12 campaign
+  branches are in flight. The campaign prompts are drafted in `docs/prompts/`.
+- `web/` is a local Next.js workspace demo over `src/wikimind/webapp/` (engine mode by default);
+  neither has auth and both bind loopback.
+- Corpus material in `data/v0/` must stay legal sources only (Semantic Scholar, arXiv, Retraction
+  Watch).
+
+**Historical snapshot at `c798dda` (2026-11-27), kept for the V0 evidence record:**
+
+- Branch `main` tracked `origin/main`; tip `c798dda` after the human `--no-ff` merges of lanes 13–17
+  in that order. CI green: DB pytest 536 passed; no-DB pytest 371 passed + 165 skipped; ruff check
+  and format check clean.
+- The `v0-fixtures` corpus compile was complete: 229/229 units. Verified read-only against
+  `wikimind_live_l3`: documents 4, claims 530, edges 1593, compile_units 229, cost_events 1427. The
+  local `costs.jsonl` then held 1,434 events (~$1.51 shadow cost, $0 actual), dominated by
+  `compile.write` / `compile.judge` / `compile.analyze`. Daily OpenRouter `:free` caps produced HTTP
+  429 stops and Gemini 503 retries recorded in `data/morning-run-*.log`. (The root `costs.jsonl` is
+  gitignored and cannot be re-verified from a checkout; these counts are history, not current.)
+- Lane 13 archived the ~30-question mini-check in `lane13-evidence/`; Lane 14 completed the
+  single-arm two-window V0 evidence run in `lane14-evidence/` (150 answers; 78 PASS / 72 FAIL; M3b
+  0.825; M1/M2 N/A). The full two-arm evaluation under `V0_PROTOCOL.md` is still ahead (D14); CI
+  thresholds apply only to the full run.
+- `lane14-evidence/costs.jsonl` is git-tracked at digest `6fef9a4f…dcdbf068`; its CRLF manifest
+  SHA-256 is `dbaeae79…cea1cc` (Ruling 31).
 
 ## 13. Reading paths — pick by task
 
@@ -541,15 +623,16 @@ Rules for every lane: stay inside your owned files (read anything, write only yo
 | Change model clients, pins, cost, retries | `V0-NOTES.md` rulings → `src/wikimind/prices.py` → `docs/contracts/llm-client.md` → `src/wikimind/llm/` |
 | Work on ingestion/distillation | DECISIONS D1–D4, D7 → `src/wikimind/compile/` → `src/wikimind/render/` |
 | Work on retrieval/QA | D10, `PROJECT.md` §10.2 → `src/wikimind/index/` and `src/wikimind/qa/` (`ask` CLI; note: `serve/` not yet built) |
+| Work on conversations / chat memory | D15, `docs/design/crm1-contract.md` → `src/wikimind/chat/`, `src/wikimind/qa/chat.py`, `migrations/005_conversations.sql` |
 | Work on lint/removal | D5–D9, `PROJECT.md` §10.3–10.4 → `src/wikimind/integrity/` (landed with Lane 8, CI #35) |
 | Work on one-command ingest | D1–D4 → `src/wikimind/ingest/` and `src/wikimind/compile/` (`wikimind add`) |
-| Work on the local web prototype | `README.dev.md` §"Local web interface prototype" → `src/wikimind/webapp/` (local-only; no auth) |
-| Inspect V0 evidence | `LANE14-REPORT.md`, `lane13-evidence/`, `lane14-evidence/` (manifest: Ruling 31) |
+| Work on the local web interfaces | `README.dev.md` §"Local web interface prototype" → `src/wikimind/webapp/` (FastAPI) and `web/` (Next.js demo) — local-only; no auth |
+| Inspect V0 evidence | `LANE14-REPORT.md`, `lane13-evidence/`, `lane14-evidence/`, `lane18-evidence/`, `lane19-evidence/`, `docs/design/crm1-verification-report.md` (manifest: Ruling 31) |
 | Set up or run verification | `README.dev.md` → `pyproject.toml` → `.github/workflows/ci.yml` |
 
 ## 14. First-session checklist
 
-1. Read §0–§5 of this file. Confirm you are working on the Python engine, not the legacy Next.js prototype.
+1. Read §0–§5 of this file. Confirm you are working on the Python engine, not the legacy Next.js prototype (the tracked Next.js code under `web/` is a separate local demo, not that prototype).
 2. Read `DECISIONS.md` and the contract for the area you will touch.
 3. Identify your lane and its write scope; do not edit outside it.
 4. Set up the venv and confirm `wikimind db migrate` and `wikimind db check` pass on your database.
