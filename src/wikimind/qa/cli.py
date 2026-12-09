@@ -43,9 +43,11 @@ from wikimind.llm.cost import format_usd
 from wikimind.llm.embedder import SentenceTransformerEmbedder
 from wikimind.llm.errors import WikiMindLLMError
 from wikimind.llm.gemini import GeminiClient
+from wikimind.llm.judge import JudgeClient
 from wikimind.llm.secrets import load_dotenv
 
 from .chat import ChatCitation, ChatTurnResult, answer_turn, tier_label_for
+from .entail import DEFAULT_SUPPORT_MAX_CLAIMS, SupportPolicy
 from .errors import QAError
 from .pipeline import (
     DEFAULT_CLAIM_CAP,
@@ -87,6 +89,21 @@ ConversationOption = Annotated[
 NewConversationOption = Annotated[
     bool,
     typer.Option("--new-conversation", help="Start a fresh conversation (CRM-1)."),
+]
+SupportOption = Annotated[
+    SupportPolicy,
+    typer.Option(
+        "--verify-support",
+        help="Claim-support check after citation verification: off, anchor, or judge.",
+    ),
+]
+SupportMaxClaimsOption = Annotated[
+    int,
+    typer.Option(
+        "--support-max-claims",
+        help=f"Maximum metered judge checks per answer (default {DEFAULT_SUPPORT_MAX_CLAIMS}).",
+        min=1,
+    ),
 ]
 
 
@@ -224,6 +241,19 @@ def _build_chat_runtime(conn, *, dsn: str | None, costs_path: Path | None):
     )
     store = SqlConversationStore(conn)
     return store, embedder, drafter, meter
+
+
+def _support_judge(policy: SupportPolicy, meter) -> JudgeClient | None:
+    """The pinned non-Gemini judge, only when the support policy needs it."""
+
+    if policy is not SupportPolicy.JUDGE:
+        return None
+    return JudgeClient(
+        meter=meter,
+        temperature=0.0,
+        base_delay=QA_BASE_DELAY,
+        timeout=QA_TIMEOUT_S,
+    )
 
 
 def _require_active_conversation(store, project_id: UUID, conversation_id: UUID) -> Conversation:
@@ -416,6 +446,8 @@ def run_ask_conversation(
     as_json: bool = False,
     conversation_id: UUID | None = None,
     new_conversation: bool = False,
+    support_policy: SupportPolicy = SupportPolicy.ANCHOR,
+    support_max_claims: int = DEFAULT_SUPPORT_MAX_CLAIMS,
 ) -> int:
     """Conversation-mode ``ask`` (§d.2); returns the process exit code."""
 
@@ -428,6 +460,7 @@ def run_ask_conversation(
     try:
         project = _resolved_project(conn, project_ref)
         store, embedder, drafter, meter = _build_chat_runtime(conn, dsn=dsn, costs_path=costs_path)
+        support_judge = _support_judge(support_policy, meter)
         if new_conversation:
             created = store.create_conversation(project.id)
             conversation_id = created.id
@@ -450,6 +483,9 @@ def run_ask_conversation(
             hops=hops,
             claim_cap=claim_cap,
             max_retries=max_retries,
+            support_policy=support_policy,
+            support_max_claims=support_max_claims,
+            support_judge=support_judge,
         )
         # Fetch display texts while the connection is still open (turn persisted).
         claim_texts = _claim_texts(conn, project.id, result.citations)
@@ -676,6 +712,8 @@ def chat(
         ),
     ] = QA_MAX_ATTEMPTS,
     as_json: JsonOption = False,
+    support: SupportOption = SupportPolicy.ANCHOR,
+    support_max_claims: SupportMaxClaimsOption = DEFAULT_SUPPORT_MAX_CLAIMS,
 ) -> None:
     """Open a conversation REPL (bare ``chat`` starts a new conversation)."""
 
@@ -690,6 +728,7 @@ def chat(
     try:
         project_row = _resolved_project(conn, project)
         store, embedder, drafter, meter = _build_chat_runtime(conn, dsn=dsn, costs_path=costs_path)
+        support_judge = _support_judge(support, meter)
         if initial_id is None:
             initial_id = store.create_conversation(project_row.id).id
         else:
@@ -711,6 +750,9 @@ def chat(
                 hops=hops,
                 claim_cap=max_claims,
                 max_retries=max_attempts,
+                support_policy=support,
+                support_max_claims=support_max_claims,
+                support_judge=support_judge,
             )
 
         def _render(result: ChatTurnResult) -> None:
@@ -764,6 +806,8 @@ def run_ask(
     as_json: bool = False,
     conversation_id: UUID | None = None,
     new_conversation: bool = False,
+    support_policy: SupportPolicy = SupportPolicy.ANCHOR,
+    support_max_claims: int = DEFAULT_SUPPORT_MAX_CLAIMS,
 ) -> int:
     """Shared implementation; returns the process exit code."""
 
@@ -782,6 +826,8 @@ def run_ask(
             as_json=as_json,
             conversation_id=conversation_id,
             new_conversation=new_conversation,
+            support_policy=support_policy,
+            support_max_claims=support_max_claims,
         )
 
     resolved = dsn or get_settings().db_dsn
@@ -815,6 +861,9 @@ def run_ask(
             hops=hops,
             claim_cap=claim_cap,
             max_retries=max_retries,
+            support_policy=support_policy,
+            support_max_claims=support_max_claims,
+            support_judge=_support_judge(support_policy, meter),
         )
     except typer.Exit:
         raise
@@ -873,6 +922,8 @@ def ask(
     as_json: JsonOption = False,
     conversation: ConversationOption = None,
     new_conversation: NewConversationOption = False,
+    support: SupportOption = SupportPolicy.ANCHOR,
+    support_max_claims: SupportMaxClaimsOption = DEFAULT_SUPPORT_MAX_CLAIMS,
 ) -> None:
     """Answer a question by traversing the knowledge graph and reading its claims."""
 
@@ -894,6 +945,8 @@ def ask(
             as_json=as_json,
             conversation_id=conversation_id,
             new_conversation=new_conversation,
+            support_policy=support,
+            support_max_claims=support_max_claims,
         )
     )
 

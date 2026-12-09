@@ -309,3 +309,101 @@ def test_answer_question_end_to_end_on_seeded_db(db_conn) -> None:
     # Ruling 22: the structured citation carries the canonical full UUID;
     # the short ref stays in prose only.
     assert [citation.claim_id for citation in result.citations] == [str(claim_id)]
+
+
+def _answer_question_with_support(
+    db_conn,
+    *,
+    claim_text: str,
+    answer: str,
+    support_policy: str,
+    cite: bool = True,
+    channel_text: str | None = None,
+):
+    project_id, document_id, citation, _concept, edge, _, uri = _seed_graph(db_conn)
+    claim_id = _claim(db_conn, project_id, document_id, citation, claim_text)
+    if channel_text is not None:
+        db_conn.execute(
+            "UPDATE channels SET raw_text = %s WHERE id = "
+            "(SELECT channel_id FROM claims WHERE id = %s)",
+            (channel_text, claim_id),
+        )
+    db_conn.execute(
+        "INSERT INTO edge_sources (project_id, edge_id, claim_id) VALUES (%s, %s, %s)",
+        (project_id, edge, claim_id),
+    )
+    ref = claim_ref(claim_id)
+    payload = {
+        "answer": answer.format(ref=ref),
+        "sufficient": True,
+        "citations": ([{"claim_id": ref, "document_slug": document_slug(uri)}] if cite else []),
+    }
+    meter = CostMeter(InMemorySink())
+    return answer_question(
+        db_conn,
+        project_id,
+        "quantum",
+        embedder=FixedEmbedder(basis_vector(0), meter=meter),
+        drafter=FakeLLM([payload], meter=meter),
+        meter=meter,
+        support_policy=support_policy,
+    )
+
+
+def test_support_policy_clamps_sufficient_when_no_citation_survives(db_conn) -> None:
+    """Trap 1: the model's sufficient flag is never trusted past verification."""
+
+    # Off (the library default) preserves the historical behaviour...
+    off = _answer_question_with_support(
+        db_conn,
+        claim_text="The Transformer uses attention.",
+        answer="Bare answer with no citation.",
+        support_policy="off",
+        cite=False,
+    )
+    assert off.sufficient is True
+    assert off.support.verdicts == ()
+
+    # ...while an enabled policy forces insufficient when nothing is supported.
+    on = _answer_question_with_support(
+        db_conn,
+        claim_text="The Transformer uses attention.",
+        answer="Bare answer with no citation.",
+        support_policy="anchor",
+        cite=False,
+    )
+    assert on.sufficient is False
+    assert on.citations == ()
+    assert on.verified_citations == 0
+
+
+def test_support_policy_strips_citation_whose_anchor_is_invalid(db_conn) -> None:
+    result = _answer_question_with_support(
+        db_conn,
+        claim_text="The Transformer uses attention.",
+        answer="The Transformer uses attention [{ref}].",
+        support_policy="anchor",
+        # The anchor quote no longer occurs in its source channel.
+        channel_text="unrelated source text",
+    )
+    assert result.sufficient is False
+    assert result.citations == ()
+    assert result.verified_citations == 1
+    assert result.supported_citations == 0
+    assert result.support_stripped == 1
+    assert result.support_unverifiable == 0
+    assert "[c-" not in result.answer
+
+
+def test_support_policy_keeps_citation_with_valid_anchor(db_conn) -> None:
+    result = _answer_question_with_support(
+        db_conn,
+        claim_text="The Transformer uses attention.",
+        answer="The Transformer uses attention [{ref}].",
+        support_policy="anchor",
+    )
+    assert result.sufficient is True
+    assert len(result.citations) == 1
+    assert result.verified_citations == 1
+    assert result.supported_citations == 1
+    assert result.support_stripped == 0

@@ -1,0 +1,248 @@
+{
+  "model": "nvidia/nemotron-3-ultra-550b-a55b:free",
+  "pairs": 48,
+  "results": {
+    "C001:c-276a1ea04b43:235": {
+      "judge_status": "unsupported",
+      "judge_reason": "The claim only supports a BLEU score of 41.0 and does not mention the conflicting 41.8 value or that the corpus reports conflicting values.",
+      "judge_calls": 1
+    },
+    "C002:c-276a1ea04b43:237": {
+      "judge_status": "unsupported",
+      "judge_reason": "The claim only supports the first BLEU score (41.0 for Transformer big), not the second score (41.8) or the statement about document location.",
+      "judge_calls": 1
+    },
+    "C004:c-276a1ea04b43:240": {
+      "judge_status": "unsupported",
+      "judge_reason": "The claim only supports the first part of the sentence (Transformer (big) model score 41.0) and does not address the second claim about a Transformer model scoring 41.8.",
+      "judge_calls": 1
+    },
+    "C006:c-82789749ad65:242": {
+      "judge_status": "unsupported",
+      "judge_reason": "The claim only confirms the BLEU score achievement, but the sentence adds an unsupported assertion about the claims not specifying abstract inclusion.",
+      "judge_calls": 1
+    },
+    "C009:c-e2c686bf6eac:244": {
+      "judge_status": "unsupported",
+      "judge_reason": "The claim only confirms the BLEU score mention, but does not support the statement about claims not referencing Table 2 or providing a comprehensive list of scores.",
+      "judge_calls": 1
+    },
+    "C010:c-276a1ea04b43:246": {
+      "judge_status": "unsupported",
+      "judge_reason": "The claim only supports the Transformer (big) model's BLEU score of 41.0, but the sentence also asserts a Transformer model score of 41.8 which is not in the claim.",
+      "judge_calls": 1
+    },
+    "C013:c-e2c686bf6eac:248": {
+      "judge_status": "unsupported",
+      "judge_reason": "The sentence is a citation marker, not a factual statement entailed by the claim.",
+      "judge_calls": 1
+    },
+    "C015:c-e2c686bf6eac:249": {
+      "judge_status": "unsupported",
+      "judge_reason": "The claim only states a single BLEU score and does not provide information about the existence or absence of other BLEU values needed to calculate a gap.",
+      "judge_calls": 1
+    },
+    "C020:c-cc28fdac16c0:252": {
+      "judge_status": "supported",
+      "judge_reason": "The claim states the Transformer improved by over 2 BLEU on a specific task and does not give an exact numerical value, which matches the sentence's description.",
+      "judge_calls": 1
+    },
+    "C022:c-f0b5b2356517:254": {
+      "judge_status": "supported",
+      "judge_reason": "The claim explicitly states the same author list that the sentence attributes to another claim, so the claim entails the sentence.",
+      "judge_calls": 1
+    },
+    "C023:c-f0b5b2356517:256": {
+      "judge_status": "supported",
+      "judge_reason": "The claim explicitly lists the same authors that the sentence says another claim identifies.",
+      "judge_calls": 1
+    },
+    "C024:c-f0b5b2356517:259": {
+      "judge_status": "unsupported",
+      "judge_reason": "The claim only provides a single author list with Gerald Tesauro and does not mention a second list with Gerry Tesauro.",
+      "judge_calls": 1
+    },
+    "C024:c-f0b5b2356517:260": {
+      "judge_status": "unsupported",
+      "judge_reason": "The claim only provides a single author list and does not mention two separate lists or Bowen Zhou.",
+      "judge_calls": 1
+    },
+    "C025:c-baab1ede47dd:261": {
+      "judge_status": "supported",
+      "judge_reason": "The claim exactly matches the sentence's factual content, and the anchor quote confirms RAG-Sequence achieves 44.5 EM.",
+      "judge_calls": 1
+    },
+    "C027:c-3562f789e932:264": {
+      "judge_status": "unsupported",
+      "judge_reason": "The claim only addresses the Transformer (big) model, while the sentence also asserts a dropout rate for the base model.",
+      "judge_calls": 1
+    },
+    "C028:c-648b5e4924d7:265": {
+      "judge_status": "unsupported",
+      "judge_reason": "The claim only supports the first parameter count (110M for BERT-base query encoder) but does not cover the other two parameter counts (406M for BART-large and 770M for T5-large) mentioned in the sentence.",
+      "judge_calls": 1
+    },
+    "C028:c-88698c8e43ec:267": {
+      "judge_status": "unsupported",
+      "judge_reason": "The claim only addresses the T5-large parameter count, while the sentence also includes two other parameter counts not supported by the claim.",
+      "judge_calls": 1
+    },
+    "C029:c-0d81cf53d064:269": {
+      "judge_status": "unsupported",
+      "judge_reason": "The claim only covers the V100 GPU detail for RAG/BART models, not the P100 GPU mention or the assertion that the GPU count appears in multiple documents.",
+      "judge_calls": 1
+    },
+    "M001:c-68091987e381:77": {
+      "judge_status": "unsupported",
+      "judge_reason": "The claim uses 'or' and lacks 'approximately' and 'Transformer', so it does not entail the sentence's precise wording.",
+      "judge_calls": 1
+    },
+    "M004:c-7fac685e3560:89": {
+      "judge_status": "unsupported",
+      "judge_reason": "The claim only states the model uses 8 parallel attention heads, but the sentence also asserts a value dimension of 64 and a concatenated output dimension of 512, which are not supported by the claim.",
+      "judge_calls": 1
+    },
+    "M013:c-7eef8a8f1196:102": {
+      "judge_status": "supported",
+      "judge_reason": "The claim is identical to the sentence and is directly supported by the anchor quote.",
+      "judge_calls": 1
+    },
+    "M023:c-88698c8e43ec:121": {
+      "judge_status": "supported",
+      "judge_reason": "The claim states the same parameter count for T5-large as the sentence, and the anchor quote confirms it.",
+      "judge_calls": 1
+    },
+    "M029:c-7163712d9fd0:139": {
+      "judge_status": "unsupported",
+      "judge_reason": "The claim discusses hallucination and factual correctness, not training hardware or model comparison details.",
+      "judge_calls": 1
+    },
+    "M031:c-1e346261a078:145": {
+      "judge_status": "supported",
+      "judge_reason": "The claim lists exactly the same authors for the paper 'Attention is all you need' as the sentence, and the anchor quote confirms this author list.",
+      "judge_calls": 1
+    },
+    "M042:c-08f57a3c77f1:166": {
+      "judge_status": "unsupported",
+      "judge_reason": "The claim describes a performance outcome (RAG models generate better language) but does not mention the comparison to BART models or the fact that the models are compared, so it does not entail the sentence.",
+      "judge_calls": 1
+    },
+    "M042:c-8157b0324bee:171": {
+      "judge_status": "unsupported",
+      "judge_reason": "The claim discusses evaluator findings on specificity, while the sentence describes the experimental comparison setup; the claim does not provide information about the baseline models or citations.",
+      "judge_calls": 1
+    },
+    "M048:c-1afe72ec79bb:199": {
+      "judge_status": "unsupported",
+      "judge_reason": "The claim only describes a single paper's publication details, while the sentence makes a broader claim about a document mentioning Wikipedia in multiple contexts with specific citation IDs.",
+      "judge_calls": 1
+    },
+    "M048:c-c98b7f735367:192": {
+      "judge_status": "unsupported",
+      "judge_reason": "The claim discusses RAG and parametric knowledge, while the sentence describes a document's references to Wikipedia; they are unrelated.",
+      "judge_calls": 1
+    },
+    "M052:c-fffa90dd3b5d:205": {
+      "judge_status": "unsupported",
+      "judge_reason": "The claim only states a training duration for big models, but does not establish it as the longest in the corpus nor specify the Transformer (big) model for English-to-German.",
+      "judge_calls": 1
+    },
+    "M053:c-4eb326a7b6bc:212": {
+      "judge_status": "unsupported",
+      "judge_reason": "The claim does not specify that Figure 4 is from the RAG paper, which the sentence asserts.",
+      "judge_calls": 1
+    },
+    "S001:c-1ec92c835808:1": {
+      "judge_status": "unsupported",
+      "judge_reason": "The claim only states that the Transformer is the first sequence transduction model based entirely on attention, but does not mention the 'Attention Is All You Need' paper or that it proposes the Transformer architecture.",
+      "judge_calls": 1
+    },
+    "S001:c-ab8bc01059c6:3": {
+      "judge_status": "supported",
+      "judge_reason": "The claim states the model contains no recurrence and no convolution, which directly supports the sentence that the architecture dispenses with both recurrence and convolutions.",
+      "judge_calls": 1
+    },
+    "S005:c-4720bca0595f:11": {
+      "judge_status": "unverifiable",
+      "judge_reason": "judge unavailable: RetryExhaustedError",
+      "judge_calls": 1
+    },
+    "S008:c-2ecf6bf8d2e0:20": {
+      "judge_status": "unverifiable",
+      "judge_reason": "judge unavailable: RetryExhaustedError",
+      "judge_calls": 1
+    },
+    "S012:c-276a1ea04b43:26": {
+      "judge_status": "unverifiable",
+      "judge_reason": "judge unavailable: RetryExhaustedError",
+      "judge_calls": 1
+    },
+    "S013:c-23d4ceb2da39:31": {
+      "judge_status": "unverifiable",
+      "judge_reason": "judge unavailable: RetryExhaustedError",
+      "judge_calls": 1
+    },
+    "S015:c-99356c4bfe57:35": {
+      "judge_status": "unverifiable",
+      "judge_reason": "judge unavailable: RetryExhaustedError",
+      "judge_calls": 1
+    },
+    "S018:c-4dac525b5af6:39": {
+      "judge_status": "unverifiable",
+      "judge_reason": "judge unavailable: RetryExhaustedError",
+      "judge_calls": 1
+    },
+    "S022:c-33d009d1247a:44": {
+      "judge_status": "unverifiable",
+      "judge_reason": "judge unavailable: RetryExhaustedError",
+      "judge_calls": 1
+    },
+    "S025:c-b099cb509913:51": {
+      "judge_status": "unverifiable",
+      "judge_reason": "judge unavailable: RetryExhaustedError",
+      "judge_calls": 1
+    },
+    "S028:c-dca5f653dbbf:60": {
+      "judge_status": "unverifiable",
+      "judge_reason": "judge unavailable: RetryExhaustedError",
+      "judge_calls": 1
+    },
+    "S034:c-3d76e4703be2:69": {
+      "judge_status": "unverifiable",
+      "judge_reason": "judge unavailable: RetryExhaustedError",
+      "judge_calls": 1
+    },
+    "U004:c-d2677485567b:272": {
+      "judge_status": "unverifiable",
+      "judge_reason": "judge unavailable: RetryExhaustedError",
+      "judge_calls": 1
+    },
+    "U007:c-7eef8a8f1196:274": {
+      "judge_status": "unverifiable",
+      "judge_reason": "judge unavailable: RetryExhaustedError",
+      "judge_calls": 1
+    },
+    "U009:c-525893d9c3e8:275": {
+      "judge_status": "unverifiable",
+      "judge_reason": "judge unavailable: RetryExhaustedError",
+      "judge_calls": 1
+    },
+    "U010:c-23d4ceb2da39:277": {
+      "judge_status": "unverifiable",
+      "judge_reason": "judge unavailable: RetryExhaustedError",
+      "judge_calls": 1
+    },
+    "U011:c-dca5f653dbbf:280": {
+      "judge_status": "unverifiable",
+      "judge_reason": "judge unavailable: RetryExhaustedError",
+      "judge_calls": 1
+    },
+    "U012:c-c13070b19012:281": {
+      "judge_status": "unverifiable",
+      "judge_reason": "judge unavailable: RetryExhaustedError",
+      "judge_calls": 1
+    }
+  },
+  "shadow_cost_usd": 0.0501822,
+  "events": 32
+}
