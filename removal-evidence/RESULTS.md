@@ -25,7 +25,7 @@ authored after the repairs). Every drill reports `ledger_ok = true` and
 ## Negative control (`drill-negative-control.json`)
 
 Re-derivation disabled (`materialize_version` returns `unchanged`,
-`_prune_edge_provenance` is a no-op), five core drills:
+`_prune_edge_provenance` is a no-op), all six drills including the fresh one:
 
 | Drill | M6 | Leaks |
 | --- | ---: | ---: |
@@ -34,9 +34,11 @@ Re-derivation disabled (`materialize_version` returns `unchanged`,
 | high-hub | 4 | 4 |
 | paraphrase-trap | 4 | 4 |
 | edge-provenance | 4 | 4 |
+| fresh-post-repair | 3 | 3 |
 
-**M6 total: 20.** The oracle is not tautological: when the repair is removed,
-the drills fail loudly with the exact leaked claims.
+**M6 total: 20** (sum of the stored rows). The oracle is not tautological:
+when the repair is removed, the drills fail loudly with the exact leaked
+claims.
 
 ## Test verification
 

@@ -30,11 +30,28 @@ SHA_E = "e" * 64
 
 
 def _seed_plain_reference(conn: psycopg.Connection, project: UUID, sha: str) -> tuple[UUID, UUID]:
-    """A reference node with NO ledger blocks — eligible for duplicate deletion."""
+    """A reference node with NO ledger blocks — eligible for duplicate deletion.
+
+    Inserted directly (not through ``seed_node``) so the citation node is
+    sourced by exactly its own document, like a real L1 node.
+    """
 
     document = seed_document(conn, project, sha256=sha, source_uri=f"memo://{sha[:6]}.pdf")
     seed_channel(conn, project, document, channel_id="ch-a")
-    seed_node_id = seed_node(conn, project, citation_node_slug(sha), node_type="citation")
+    row = conn.execute(
+        "INSERT INTO nodes (project_id, slug, node_type) VALUES (%s, %s, 'citation') RETURNING id",
+        (str(project), citation_node_slug(sha)),
+    ).fetchone()
+    seed_node_id = UUID(str(row["id"]))
+    version = conn.execute(
+        "INSERT INTO node_versions (project_id, node_id, version, rendered_text) "
+        "VALUES (%s, %s, 1, %s) RETURNING id",
+        (str(project), str(seed_node_id), f"{citation_node_slug(sha)} [citation]"),
+    ).fetchone()
+    conn.execute(
+        "UPDATE nodes SET current_version_id = %s WHERE id = %s",
+        (str(version["id"]), str(seed_node_id)),
+    )
     conn.execute(
         "INSERT INTO node_sources (project_id, node_id, document_id) VALUES (%s, %s, %s)",
         (str(project), str(seed_node_id), str(document)),
@@ -297,7 +314,7 @@ def test_retracted_only_claim_not_masked_by_cosourcing(test_dsn: str) -> None:
         conn.close()
 
 
-def test_removal_is_idempotent_and_every_mutation_takes_the_lock(
+def test_repeat_removal_is_refused_and_every_mutation_takes_the_lock(
     test_dsn: str, monkeypatch
 ) -> None:
     conn = psycopg.connect(test_dsn, row_factory=dict_row, autocommit=True)
@@ -458,7 +475,7 @@ def test_paraphrase_scan_covers_stale_pages_and_respects_its_boundary(
             text="Neural scaling follows a power law in parameter count.",
         )
         stale = seed_node(conn, project, "stale-page")
-        paraphrase = seed_claim(
+        seed_claim(
             conn,
             project,
             stale,
@@ -467,7 +484,7 @@ def test_paraphrase_scan_covers_stale_pages_and_respects_its_boundary(
             text="Scaling in neural models follows a power law in parameter count.",
         )
         other_page = seed_node(conn, project, "unrelated-page")
-        unrelated = seed_claim(
+        seed_claim(
             conn,
             project,
             other_page,
@@ -492,9 +509,12 @@ def test_paraphrase_scan_covers_stale_pages_and_respects_its_boundary(
         matched = {leak.node_id for leak in leaks}
         # Stale pages are answerable, so they are scanned...
         assert str(stale) in matched
+        assert any(
+            leak.matched_text == "Neural scaling follows a power law in parameter count."
+            for leak in leaks
+        )
         # ...but a claim sharing too few tokens is not flagged.
         assert str(other_page) not in matched
-        assert paraphrase is not None and unrelated is not None
     finally:
         conn.close()
 

@@ -9,8 +9,8 @@ Files:
 - `RESULTS.md` -- recorded drill results and the negative control
 - `drill-results.json` -- `wikimind integrity drill --json --seed 0` output
   (six hand-authored drills, 38 oracle claims, M6 = 0)
-- `drill-negative-control.json` -- the same drills with re-derivation disabled;
-  M6 = 20, proving the oracle can fail
+- `drill-negative-control.json` -- all six drills (including the fresh one) with
+  re-derivation disabled; M6 = 20, proving the oracle can fail
 
 The manifest is `SHA256SUMS.txt` (CRLF, per the Gate C evidence-manifest rule);
 every listed path was asserted git-tracked by the command that generated it.

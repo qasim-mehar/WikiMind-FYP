@@ -138,7 +138,9 @@ def anchor_id_for_batch(
 ) -> UUID:
     """The deterministic anchor id the writer would produce at this moment."""
 
-    pid = str(project_id)
+    # Ids are hashed from the canonical lowercase UUID string; an uppercase
+    # caller string would otherwise produce an unverifiable chain.
+    pid = str(project_id).lower()
     candidate = _candidate_pairs(entries)
     fresh = [pair for pair in candidate if pair not in _existing_pairs(conn, pid, candidate)]
     position, prev_id = _next_position(conn, pid)
@@ -207,7 +209,9 @@ def batch_already_committed(
     Three cases mean "already done": a UNIT_COMMITTED marker for the full unit
     (this is what makes empty batches idempotent after the chain advanced),
     every candidate pair already in the chain, or the deterministic anchor id
-    for the current chain state already exists (a mid-batch failure retry).
+    for the *current* chain state already exists.  The last check recognizes a
+    retry only while the chain tip is unchanged: under the mandated writer-lock
+    transaction a partial batch cannot commit, so the tip cannot move mid-batch.
     """
 
     pid = str(project_id)
@@ -244,7 +248,7 @@ def append_ledger_batch(
     marker makes even an empty batch idempotent across chain advancement.
     """
 
-    pid = str(project_id)
+    pid = str(project_id).lower()
     if _unit_marker_exists(conn, pid, document_id, channel_id, compile_version):
         return []
     anchor = str(anchor_node_id).lower()

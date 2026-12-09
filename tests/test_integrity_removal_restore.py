@@ -109,7 +109,7 @@ def test_restore_refuses_retracted_without_flag_and_accepts_it(test_dsn: str) ->
         conn.close()
 
 
-def test_restore_refuses_active_and_hard_deleted(test_dsn: str) -> None:
+def test_restore_refuses_an_active_document(test_dsn: str) -> None:
     conn = _connect(test_dsn)
     try:
         project = seed_project(conn, "restore-guards")

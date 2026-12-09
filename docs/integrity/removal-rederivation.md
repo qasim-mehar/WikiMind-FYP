@@ -88,9 +88,10 @@ fail.
 The verifier now partitions each project's rows:
 
 - **canonical** (`UUID.version == 8`): verified strictly, in position order,
-  with contiguous positions and recomputed hash links. The predecessor of the
-  first canonical block is resolved from the stored chain tip, so a chat batch
-  written first does not break it.
+  with recomputed hash links. Because the writer links to the greatest stored
+  position, every canonical block is checked against all ids at the greatest
+  lower position (a chat batch written first, or above the tip, does not break
+  it); a gap only fails when a position between canonical blocks is empty.
 - **unmanaged** (anything else, today only chat promotion): verified
   structurally only (claim blocks with claims, per-node positions `0..k-1`) and
   reported as a warning. They are explicitly **not** hash-chained.
@@ -136,11 +137,15 @@ partial restore; the event payload reports requested vs restored rows.
 
 - Exact leaks: active pages sourcing a removed document, active edges with no
   live provenance, and non-excluded ledger rows. Counted as findings.
-- Paraphrase leaks (`find_paraphrase_leaks`): documented heuristic over current
-  active rendered text. A page is reported when it contains at least 80% of a
-  removed claim's content tokens (stopwords dropped, at least 4 tokens), unless
-  the removed text is present verbatim (already an exact leak). The heuristic is
-  advisory (warnings): it flags for a human, it never deletes a claim.
+- Paraphrase leaks (`find_paraphrase_leaks`): documented heuristic over the
+  current rendered text of `active` **and** `stale` pages (QA only excludes
+  archived/retracted nodes, so a stale page is still answerable). A page is
+  reported when it contains at least 80% of a removed claim's content tokens
+  (stopwords dropped, at least 4 tokens). Hits are split by `kind`:
+  `verbatim` when the removed text is present word for word (informational --
+  a surviving twin legitimately keeps the sentence) and `paraphrase` when it is
+  an unattributed rewording (warned). The heuristic is advisory: it flags for
+  a human, it never deletes a claim.
 
 ## 6. Retraction oracle and drills
 
@@ -153,7 +158,8 @@ is computed from the system's provenance.
 M6 = leaks + wrongly deleted, where a leak is an excluded claim still visible, a
 paraphrase the scan missed, or a residual active leak the system itself still
 counts; a wrongly deleted claim is a `survive` claim no longer supported or a
-`shared` assertion whose text vanished. Target is exactly 0.
+`shared` assertion whose text vanished or whose named twin claim is no longer
+supported. Target is exactly 0.
 
 Each drill also records cost: removal and the oracle are deterministic and make
 no LLM calls, so `llm_calls = 0` and `shadow_cost_usd = 0.0`; wall time is
@@ -194,11 +200,17 @@ unless `--keep-db`.
   not added.
 - **`created_by_job` on re-rendered versions.** `materialize_version` has no
   parameter for it (render lane); only the removal status version is linked.
-- **Stale marking** is a status change without a version row (the rendered text
-  does not change); restore reactivates it.
+- **Stale marking** appends a status version (Ruling 14) and restore reactivates
+  it the same way; the rendered text usually does not change.
 - **No hard delete / filtered replay** is implemented; `duplicate` remains the
   only destructive mode.
 - **`document add` writer-lock gap** (`compile/cli.py`) was reported by the
   prompt; it is outside this lane and does not affect the drills (they seed
   directly).
-- Unmanaged chat blocks are not hash-chained until the chat lane is changed.
+- **Unmanaged rows are not hash-chained** until the chat lane is changed. Any
+  UUIDv4 claim block with per-node positions `0..k-1` is accepted with a
+  warning, so an injected row is indistinguishable from a chat promotion.
+- **Mixed-status documents.** `scan_leaks` treats a document as removed when
+  *any* citation node is archived/retracted, while support classification uses
+  all statuses. Removal refuses multi-node documents, so this needs manual
+  state; merged nodes remain the documented limitation above.

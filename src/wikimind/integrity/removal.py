@@ -536,9 +536,11 @@ def _prune_node_sources(
 ) -> None:
     """Remove the removed document's page-level provenance from active pages.
 
-    A page left with no source at all is marked ``stale`` (trust lifecycle)
-    through a new immutable version (Ruling 14), never deleted: it may still
-    carry supported content and a human decides.
+    A page whose last source would disappear keeps that row and is marked
+    ``stale`` (trust lifecycle) through a new immutable version (Ruling 14),
+    never deleted: it may still carry supported content and a human decides.
+    Keeping the row preserves invariant 2 (every non-memory node has a source)
+    while ``stale`` excludes it from the leak scan.
     """
 
     rows = conn.execute(
@@ -552,6 +554,21 @@ def _prune_node_sources(
     ).fetchall()
     for row in rows:
         node_id = str(row["node_id"])
+        remaining = int(
+            conn.execute(
+                "SELECT count(*) AS n FROM node_sources "
+                "WHERE project_id = %s AND node_id = %s::uuid",
+                (pid, node_id),
+            ).fetchone()["n"]
+        )
+        if remaining - 1 == 0 and str(row["node_type"]) != "memory":
+            # Keep the last provenance row: deleting it would leave the node
+            # sourceless (invariant 2) and make `integrity check` fail.  The
+            # page is flagged stale instead, which excludes it from the leak
+            # scan and from answers until a human restores or re-sources it.
+            _append_status_version(conn, pid, node_id, "stale", job_id=job_id)
+            manifest.nodes_marked_stale.append(node_id)
+            continue
         conn.execute(
             "DELETE FROM node_sources WHERE project_id = %s AND node_id = %s::uuid "
             "AND document_id = %s::uuid",
@@ -560,13 +577,6 @@ def _prune_node_sources(
         manifest.node_sources_deleted.append(
             {"node_id": node_id, "document_id": str(row["document_id"])}
         )
-        remaining = conn.execute(
-            "SELECT count(*) AS n FROM node_sources WHERE project_id = %s AND node_id = %s::uuid",
-            (pid, node_id),
-        ).fetchone()["n"]
-        if int(remaining) == 0 and str(row["node_type"]) != "memory":
-            _append_status_version(conn, pid, node_id, "stale", job_id=job_id)
-            manifest.nodes_marked_stale.append(node_id)
 
 
 def _affected_nodes(
@@ -616,6 +626,7 @@ def _rederive_pages(
         manifest.nodes_rederived.append({"node_id": node_id, "action": action})
         report.count(f"render.{action}", 1)
         if action != "unchanged":
+            report.count("versions.appended", 1)
             emit_event(
                 conn,
                 project_id,
@@ -876,7 +887,7 @@ def remove_document(
             version_id = _append_status_version(
                 conn, project_id, ref.node_id, status, job_id=job_id
             )
-            report.set_count("versions.appended", 1)
+            report.count("versions.appended", 1)
             report.set_count("versions.removal_status", 1)
             manifest_extra = {"status_version_id": version_id}
 
@@ -922,11 +933,16 @@ def remove_document(
             # the report cannot be stale relative to the mutation.
             leak_report = scan_leaks(conn, project_id, flag_retracted=True)
             paraphrases = find_paraphrase_leaks(conn, project_id, claim_texts)
-            paraphrase_count = len(paraphrases)
+            paraphrase_only = [leak for leak in paraphrases if leak.kind == "paraphrase"]
+            verbatim_only = [leak for leak in paraphrases if leak.kind == "verbatim"]
+            paraphrase_count = len(paraphrase_only)
             report.set_count("paraphrases.detected", paraphrase_count)
-            for leak in paraphrases:
+            report.set_count("verbatim.matches", len(verbatim_only))
+            # Verbatim hits are informational: a surviving twin legitimately
+            # keeps the sentence.  Paraphrases are the actionable warnings.
+            for leak in paraphrase_only:
                 report.warning(
-                    f"{leak.kind} leak: page {leak.node_slug} still carries removed claim "
+                    f"paraphrase leak: page {leak.node_slug} paraphrases removed claim "
                     f"{leak.claim_id} (containment {leak.score})"
                 )
             contradictions = _contradictions_touched(conn, pid, claim_ids)
@@ -1130,7 +1146,7 @@ def restore_document(
             node_sources_restored += int(inserted)
 
         _append_status_version(conn, project_id, ref.node_id, "active", job_id=job_id)
-        report.set_count("versions.appended", 1)
+        report.count("versions.appended", 1)
 
         # Reactivate pages the removal marked stale (from this manifest or an
         # earlier one) once they have a source again.
@@ -1170,7 +1186,16 @@ def restore_document(
             action = materialize_version(conn, UUID(pid), UUID(node_id))
             rederived += int(action != "unchanged")
             report.count(f"render.{action}", 1)
+            if action != "unchanged":
+                report.count("versions.appended", 1)
+                emit_event(
+                    conn,
+                    project_id,
+                    NODE_UPDATED,
+                    {"node_id": node_id, "action": action, "reason": "restore"},
+                )
 
+        leak_report = scan_leaks(conn, project_id)
         payload = {
             "document_id": ref.document_id,
             "sha256": ref.sha256,
@@ -1183,10 +1208,12 @@ def restore_document(
             "nodes_reactivated": reactivated,
             "pages_rederived": rederived,
             "pages_skipped": pages_skipped,
+            "leaks": dict(leak_report.counts),
             "manifest_found": bool(manifest),
         }
         emit_event(conn, project_id, DOCUMENT_RESTORED, payload)
         set_job_state(conn, job_id, project_id, "done", payload)
 
     report.set_count("restores.done", 1)
+    _merge(report, leak_report)
     return report

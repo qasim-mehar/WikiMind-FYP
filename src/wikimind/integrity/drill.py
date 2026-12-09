@@ -60,7 +60,6 @@ EXPECTED_SURVIVE = "survive"
 EXPECTED_SHARED = "shared"
 EXPECTED_EXCLUDED = "excluded"
 EXPECTED_LEAK = "leak"
-EXPECTED_OUTCOMES = (EXPECTED_SURVIVE, EXPECTED_SHARED, EXPECTED_EXCLUDED, EXPECTED_LEAK)
 REMOVED_DOCUMENT = "removed"
 
 
@@ -973,7 +972,11 @@ def create_sandbox_database(base_dsn: str) -> str:
         else:
             admin.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(name)))
     dsn = with_dbname(base_dsn, name)
-    run_migrations(dsn)
+    try:
+        run_migrations(dsn)
+    except Exception:
+        drop_sandbox_database(base_dsn, dsn)
+        raise
     return dsn
 
 
