@@ -15,11 +15,11 @@ import psycopg
 from psycopg import sql
 from psycopg.types.json import Json
 
-from ..db.locks import with_writer_lock
+from ..db.locks import with_writer_lock, writer_lock_held
 from ..integrity.events import UNIT_COMMITTED, emit_event
 from ..integrity.ledger import append_ledger_batch, batch_already_committed
 from ..render.versions import materialize_version
-from .errors import AmbiguousProjectError, ProjectNotFoundError
+from .errors import AmbiguousProjectError, ChannelDriftError, CompileError, ProjectNotFoundError
 from .ids import (
     citation_node_slug,
     claim_id,
@@ -30,6 +30,7 @@ from .ids import (
 )
 from .models import ProposedEntity, ProposedRelation
 from .prompts import COMPILE_PROMPT_VERSION
+from .runstate import compile_run_guard
 
 # Channel kinds in document order; used only to iterate units in a stable,
 # deterministic sequence (L1 ordinals count per kind, not across the document).
@@ -219,6 +220,52 @@ def register_document(
         ),
     ).fetchone()
     document_id = row["id"]
+    if not created:
+        # The memo key is content, not path: a moved source keeps its
+        # document row.  Keep source_uri current so removal-by-URI works.
+        conn.execute(
+            "UPDATE documents SET source_uri = %s "
+            "WHERE id = %s AND project_id = %s AND source_uri <> %s",
+            (source_uri, document_id, project_id, source_uri),
+        )
+
+    _sync_channels(conn, project_id, document_id, parsed, source_uri)
+    return document_id, created
+
+
+def _channel_snapshot(
+    conn: psycopg.Connection, project_id: UUID, document_id: UUID
+) -> dict[str, tuple[str, int, str]]:
+    """The stored channels of one document as ``id -> (kind, ordinal, text)``."""
+
+    rows = conn.execute(
+        """
+        SELECT id, kind, ordinal, raw_text FROM channels
+        WHERE project_id = %s AND document_id = %s
+        """,
+        (project_id, document_id),
+    ).fetchall()
+    return {row["id"]: (row["kind"], row["ordinal"], row["raw_text"]) for row in rows}
+
+
+def _parsed_channels(parsed: Any) -> dict[str, tuple[str, int, str]]:
+    """The freshly parsed channels in the same shape as ``_channel_snapshot``.
+
+    Duplicate channel ids (same kind and normalized text at different
+    ordinals) keep the first occurrence, matching the ``ON CONFLICT DO
+    NOTHING`` insertion order in the database.
+    """
+
+    channels: dict[str, tuple[str, int, str]] = {}
+    for channel in parsed.channels:
+        channels.setdefault(channel.channel_id, (channel.kind.value, channel.ordinal, channel.text))
+    return channels
+
+
+def _insert_channels(
+    conn: psycopg.Connection, project_id: UUID, document_id: UUID, parsed: Any
+) -> None:
+    """Insert the parsed channel rows idempotently."""
 
     for channel in parsed.channels:
         conn.execute(
@@ -236,7 +283,73 @@ def register_document(
                 channel.text,
             ),
         )
-    return document_id, created
+
+
+def _sync_channels(
+    conn: psycopg.Connection,
+    project_id: UUID,
+    document_id: UUID,
+    parsed: Any,
+    source_uri: str,
+) -> None:
+    """Insert channels idempotently, or reconcile a changed parse.
+
+    Re-parsing the same bytes under the same parser identity can yield a
+    different channel set after a parser upgrade.  Blindly inserting the new
+    set would keep the old channels and compile both.  The policy:
+
+    * identical sets -- no-op (the common re-add path);
+    * changed set, no claims -- replace the channels transactionally.  The
+      caller MUST hold the canonical writer lock, and the replacement takes
+      the run guard so it cannot race an in-flight compile that is
+      processing the old channels.  ``compile_units`` markers are left
+      untouched: they are unit short-circuit state keyed by channel content,
+      and deleting one while its ``UNIT_COMMITTED`` event survives (events are
+      append-only) would let a later recompile skip its ledger batch;
+    * changed set, claims exist -- refuse loudly.  Claims reference channels
+      through ``(channel_id, document_id) ON DELETE CASCADE``; replacing the
+      channels would silently delete the claims.  A new project (or a future
+      parser generation that versions channels) is the way forward.
+
+    Never silently accumulate two channel generations.
+    """
+
+    stored = _channel_snapshot(conn, project_id, document_id)
+    fresh = _parsed_channels(parsed)
+    if stored == fresh:
+        return
+
+    if not stored:
+        # First registration (or a document row that never got channels):
+        # nothing to reconcile, and no claims can exist without channels.
+        _insert_channels(conn, project_id, document_id, parsed)
+        return
+
+    has_claims = conn.execute(
+        "SELECT 1 FROM claims WHERE project_id = %s AND document_id = %s LIMIT 1",
+        (project_id, document_id),
+    ).fetchone()
+    if has_claims is not None:
+        raise ChannelDriftError(
+            f"document {document_id} ({source_uri}) re-parsed to different channels "
+            f"({len(stored)} stored, {len(fresh)} parsed) while claims already reference "
+            "them; replacing the channels would cascade-delete those claims. Register "
+            "the new parse in a new project, or wait for a parser generation that "
+            "versions channels."
+        )
+    if not writer_lock_held(conn, project_id):
+        raise RuntimeError(
+            f"_sync_channels replaces channels for {document_id} and requires the "
+            f"project writer lock for {project_id}; wrap the call in "
+            "wikimind.db.with_writer_lock"
+        )
+
+    with compile_run_guard(conn, project_id):
+        conn.execute(
+            "DELETE FROM channels WHERE project_id = %s AND document_id = %s",
+            (project_id, document_id),
+        )
+        _insert_channels(conn, project_id, document_id, parsed)
 
 
 def list_documents(conn: psycopg.Connection, project_id: UUID) -> list[DocumentRow]:
@@ -393,14 +506,27 @@ def entity_slugs_for(entities: list[ProposedEntity] | tuple[ProposedEntity, ...]
     return slugs
 
 
+def _unescape_quoted(text: str) -> str:
+    """Undo the XML escaping applied when text was embedded in a prompt block.
+
+    The analyze/write stages return quotes that may have been escaped by the
+    untrusted-channel wrapper (``&lt;``, ``&gt;``, ``&amp;``).  Anchoring and
+    span location must see the same unescaped string or an accepted claim can
+    store ``basis="not_found"``.
+    """
+
+    return text.replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&")
+
+
 def locate_span(raw_text: str, quote: str) -> dict[str, Any]:
     """Locate ``quote`` inside ``raw_text`` for the claim's anchor_span."""
 
-    index = raw_text.find(quote)
+    unescaped = _unescape_quoted(quote)
+    index = raw_text.find(unescaped)
     if index >= 0:
-        return {"start": index, "end": index + len(quote), "basis": "raw"}
+        return {"start": index, "end": index + len(unescaped), "basis": "raw"}
     normalized_raw = normalize_claim_text(raw_text)
-    normalized_quote = normalize_claim_text(quote)
+    normalized_quote = normalize_claim_text(unescaped)
     normalized_index = normalized_raw.find(normalized_quote)
     if normalized_index >= 0:
         return {
@@ -414,11 +540,44 @@ def locate_span(raw_text: str, quote: str) -> dict[str, Any]:
 def is_anchored(raw_text: str, quote: str) -> bool:
     """True when the (D4-unescaped) quote is a verbatim substring of the unit."""
 
-    unescaped = quote.replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&")
+    unescaped = _unescape_quoted(quote)
     normalized_quote = normalize_claim_text(unescaped)
     if not normalized_quote:
         return False
     return normalized_quote in normalize_claim_text(raw_text)
+
+
+BLOCKED_NODE_STATUSES = ("archived", "retracted")
+
+
+def _reuse_node(
+    conn: psycopg.Connection,
+    project_id: UUID,
+    row: Any,
+    node_type: str,
+    slug: str,
+) -> tuple[UUID, bool]:
+    """Apply the existing-node rules; return ``(node_id, changed)``."""
+
+    if row["status"] in BLOCKED_NODE_STATUSES:
+        raise CompileError(
+            f"node {slug!r} is {row['status']}; refusing to attach new claims to a "
+            "tombstoned node. Restore it with SQL (UPDATE nodes SET status = "
+            "'active') or merge it manually -- node_redirects has no application "
+            "write path yet -- before recompiling this source, or register the "
+            "source in a new project."
+        )
+    if node_type == "concept" and row["node_type"] == "entity":
+        # One-way refinement: a later claim may classify a generic entity as
+        # a concept, never the reverse, and never another node type (memory,
+        # citation, ...) even if a slug collides.  The nodes row is mutable
+        # metadata; the rendered history stays append-only in node_versions.
+        conn.execute(
+            "UPDATE nodes SET node_type = 'concept' WHERE id = %s AND project_id = %s",
+            (row["id"], project_id),
+        )
+        return row["id"], True
+    return row["id"], False
 
 
 def _get_or_create_node(
@@ -427,15 +586,23 @@ def _get_or_create_node(
     slug: str,
     node_type: str,
     created_counter: list[int],
-) -> UUID:
+) -> tuple[UUID, bool]:
+    """Resolve or create a node; return ``(node_id, changed)``.
+
+    ``changed`` is True when the node was created or its type was upgraded,
+    i.e. when its rendered text may differ.  Archived/retracted nodes are
+    tombstones: new claims are never attached to them (that would hide the
+    claims from answers, or resurrect the tombstone), so this refuses loudly.
+    """
+
     row = conn.execute(
-        "SELECT id FROM nodes WHERE project_id = %s AND slug = %s",
+        "SELECT id, node_type, status FROM nodes WHERE project_id = %s AND slug = %s",
         (project_id, slug),
     ).fetchone()
     if row is not None:
-        return row["id"]
+        return _reuse_node(conn, project_id, row, node_type, slug)
     new_id = node_id(project_id=project_id, slug=slug)
-    conn.execute(
+    cursor = conn.execute(
         """
         INSERT INTO nodes (id, project_id, slug, node_type)
         VALUES (%s, %s, %s, %s)
@@ -444,12 +611,15 @@ def _get_or_create_node(
         (new_id, project_id, slug, node_type),
     )
     row = conn.execute(
-        "SELECT id FROM nodes WHERE project_id = %s AND slug = %s",
+        "SELECT id, node_type, status FROM nodes WHERE project_id = %s AND slug = %s",
         (project_id, slug),
     ).fetchone()
-    if row["id"] == new_id:
+    if cursor.rowcount == 1:
         created_counter[0] += 1
-    return row["id"]
+        return row["id"], True
+    # A concurrent writer created the row between our two statements.  The
+    # caller holds the writer lock, so this is only a safety net.
+    return _reuse_node(conn, project_id, row, node_type, slug)
 
 
 def _insert_edge(
@@ -461,22 +631,31 @@ def _insert_edge(
     claim: UUID,
     extra_sources: tuple[UUID, ...] = (),
     created_counter: list[int] | None = None,
-) -> None:
+    job_id: UUID | None = None,
+) -> bool:
+    """Insert one edge plus its claim-level provenance; return changed flag.
+
+    ``changed`` is True when the edge or any of its ``edge_sources`` rows was
+    actually inserted, i.e. when the rendered text of either endpoint may
+    differ.
+    """
+
     edge_uuid = edge_id(
         project_id=project_id, src_node=src_node, dst_node=dst_node, edge_type=edge_type
     )
     cursor = conn.execute(
         """
-        INSERT INTO edges (id, project_id, src_node, dst_node, edge_type)
-        VALUES (%s, %s, %s, %s, %s)
+        INSERT INTO edges (id, project_id, src_node, dst_node, edge_type, created_by_job)
+        VALUES (%s, %s, %s, %s, %s, %s)
         ON CONFLICT (project_id, src_node, dst_node, edge_type) DO NOTHING
         """,
-        (edge_uuid, project_id, src_node, dst_node, edge_type),
+        (edge_uuid, project_id, src_node, dst_node, edge_type, job_id),
     )
-    if cursor.rowcount == 1 and created_counter is not None:
+    changed = cursor.rowcount == 1
+    if changed and created_counter is not None:
         created_counter[0] += 1
     for source_claim in (claim, *extra_sources):
-        conn.execute(
+        source_cursor = conn.execute(
             """
             INSERT INTO edge_sources (project_id, edge_id, claim_id)
             VALUES (%s, %s, %s)
@@ -484,6 +663,8 @@ def _insert_edge(
             """,
             (project_id, edge_uuid, source_claim),
         )
+        changed = changed or source_cursor.rowcount == 1
+    return changed
 
 
 def _node_type_for_entity(entity_type: str) -> str:
@@ -500,6 +681,7 @@ def commit_unit(
     accepted: list[AcceptedClaim],
     compile_version: str = COMPILE_PROMPT_VERSION,
     run_id: UUID | None = None,
+    job_id: UUID | None = None,
 ) -> CommitCounts:
     """Commit one unit's accepted claims under the canonical writer lock.
 
@@ -511,19 +693,26 @@ def commit_unit(
     transaction that creates a node), and the compile_units marker that makes
     re-runs skip this unit.  An empty ``accepted`` list still writes the
     marker so an all-rejected unit is never reprocessed.
+
+    Claims and edges record ``created_by_job`` when the run has a job row.
     """
 
     created_nodes: list[int] = [0]
     created_edges: list[int] = [0]
     touched_nodes: set[UUID] = set()
+    # Nodes whose render inputs actually changed in this unit.  Materializing
+    # a node that cannot have changed would cost ~6 queries for nothing.
+    changed_nodes: set[UUID] = set()
     claim_uuids: list[UUID] = []
     ledger_entries: list[tuple[UUID, UUID]] = []
     with with_writer_lock(project_id, conn):
         citation_slug = citation_node_slug(unit.document_sha256)
-        citation_node = _get_or_create_node(
+        citation_node, citation_changed = _get_or_create_node(
             conn, project_id, citation_slug, "citation", created_nodes
         )
         touched_nodes.add(citation_node)
+        if citation_changed:
+            changed_nodes.add(citation_node)
         conn.execute(
             """
             INSERT INTO node_sources (project_id, node_id, document_id)
@@ -542,7 +731,7 @@ def commit_unit(
                 compile_version=compile_version,
             )
             claim_uuids.append(claim_uuid)
-            conn.execute(
+            claim_cursor = conn.execute(
                 """
                 INSERT INTO claims
                     (id, project_id, citation_node_id, channel_id, document_id,
@@ -559,9 +748,12 @@ def commit_unit(
                     accepted_claim.support_quote,
                     Json(locate_span(unit.raw_text, accepted_claim.support_quote)),
                     accepted_claim.text,
-                    None,  # created_by_job: V0 compile runs are not jobs rows
+                    job_id,
                 ),
             )
+            if claim_cursor.rowcount == 1:
+                # A new claim citing the node changes the node's render.
+                changed_nodes.add(citation_node)
 
             slugs = entity_slugs_for(accepted_claim.entities)
             slug_to_node: dict[str, UUID] = {}
@@ -574,11 +766,13 @@ def commit_unit(
                     ),
                     "other",
                 )
-                node_uuid = _get_or_create_node(
+                node_uuid, node_changed = _get_or_create_node(
                     conn, project_id, slug, _node_type_for_entity(proposed_type), created_nodes
                 )
                 slug_to_node[slug] = node_uuid
                 touched_nodes.add(node_uuid)
+                if node_changed:
+                    changed_nodes.add(node_uuid)
                 conn.execute(
                     """
                     INSERT INTO node_sources (project_id, node_id, document_id)
@@ -589,7 +783,7 @@ def commit_unit(
                 )
                 # The citation node's mention edge carries claim-level
                 # provenance for every entity the claim proposes.
-                _insert_edge(
+                if _insert_edge(
                     conn,
                     project_id,
                     citation_node,
@@ -597,7 +791,9 @@ def commit_unit(
                     "relates_to",
                     claim_uuid,
                     created_counter=created_edges,
-                )
+                    job_id=job_id,
+                ):
+                    changed_nodes.update((citation_node, node_uuid))
             # The claim ledger is append-only and hash-chained; each accepted
             # claim block is attached to the L2 nodes it mentions (the citation
             # node stands in for a claim with no extracted entities).
@@ -616,7 +812,7 @@ def commit_unit(
                 predicate = relation.predicate.strip().lower()
                 if predicate not in EDGE_TYPE_DOMAIN:
                     predicate = "relates_to"
-                _insert_edge(
+                if _insert_edge(
                     conn,
                     project_id,
                     slug_to_node[subject_slug],
@@ -624,7 +820,9 @@ def commit_unit(
                     predicate,
                     claim_uuid,
                     created_counter=created_edges,
-                )
+                    job_id=job_id,
+                ):
+                    changed_nodes.update((slug_to_node[subject_slug], slug_to_node[object_slug]))
 
             if accepted_claim.disposition in ("supersedes", "contradicts"):
                 target_node = conn.execute(
@@ -633,7 +831,7 @@ def commit_unit(
                 ).fetchone()
                 if target_node is not None:
                     touched_nodes.add(target_node["citation_node_id"])
-                    _insert_edge(
+                    if _insert_edge(
                         conn,
                         project_id,
                         citation_node,
@@ -642,7 +840,9 @@ def commit_unit(
                         claim_uuid,
                         extra_sources=(accepted_claim.target_claim_id,),
                         created_counter=created_edges,
-                    )
+                        job_id=job_id,
+                    ):
+                        changed_nodes.update((citation_node, target_node["citation_node_id"]))
 
         conn.execute(
             """
@@ -695,10 +895,22 @@ def commit_unit(
         # in this transaction, so the text is the same one backfill would
         # produce.  A node whose rendered content changed across units gets
         # version n+1 appended here (versions are append-only); unchanged
-        # nodes are no-ops.
+        # nodes are no-ops.  Only nodes whose render inputs actually changed
+        # are materialized: re-rendering an untouched node costs ~6 queries
+        # and can only return "unchanged".  Legacy nodes with no current
+        # version are the exception: touching one must repair it even when
+        # nothing else changed.
+        if touched_nodes:
+            for row in conn.execute(
+                "SELECT id FROM nodes WHERE project_id = %s AND id = ANY(%s) "
+                "AND current_version_id IS NULL",
+                (project_id, list(touched_nodes)),
+            ).fetchall():
+                changed_nodes.add(row["id"])
+
         node_versions = 0
-        for touched in sorted(touched_nodes):
-            if materialize_version(conn, project_id, touched) != "unchanged":
+        for changed in sorted(changed_nodes):
+            if materialize_version(conn, project_id, changed) != "unchanged":
                 node_versions += 1
 
     return CommitCounts(

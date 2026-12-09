@@ -2,7 +2,13 @@
 
 from __future__ import annotations
 
-from .errors import AmbiguousProjectError, CompileError, ProjectNotFoundError
+from .errors import (
+    AmbiguousProjectError,
+    ChannelDriftError,
+    CompileError,
+    CompileRunInProgressError,
+    ProjectNotFoundError,
+)
 from .graph import (
     AcceptedClaim,
     CommitCounts,
@@ -45,8 +51,10 @@ __all__ = [
     "WRITE_PROMPT",
     "AcceptedClaim",
     "AmbiguousProjectError",
+    "ChannelDriftError",
     "CommitCounts",
     "CompileError",
+    "CompileRunInProgressError",
     "CompileRunResult",
     "CompileStats",
     "DocumentRow",

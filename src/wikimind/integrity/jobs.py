@@ -1,10 +1,11 @@
-"""V2d: durable job-state rows for compile runs.
+"""Durable job-state rows for compile and removal runs.
 
 The frozen ``jobs`` table (migration 001) supports the full state machine
-``queued/running/done/failed/crashed``.  These writers use the three states
-the compile pipeline actually reaches: ``running`` at start, then ``done`` or
-``failed``.  ``payload`` carries the ``compile_runs.id`` so a job can be
-resumed/inspected; no ``created_by_job`` references are rewritten.
+``queued/running/done/failed/crashed``.  Compile uses ``running`` at start,
+``done``/``failed`` at finish, and ``crashed`` when a later run recovers a
+stale heartbeat (``compile/runstate.py``).  ``payload`` carries the
+``compile_runs.id`` so a job can be resumed/inspected; compile claims and
+edges record the job id in ``created_by_job``.
 """
 
 from __future__ import annotations
