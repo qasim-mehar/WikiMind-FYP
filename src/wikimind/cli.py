@@ -138,6 +138,15 @@ else:
     app.add_typer(integrity_cli.app, name="integrity")
 
 try:
+    from wikimind.serve import cli as serve_cli
+except ModuleNotFoundError as exc:
+    if exc.name not in {"wikimind.serve", "wikimind.serve.cli"}:
+        raise
+else:
+    # ``wikimind read ...`` is the read-only projection surface (serve lane).
+    app.add_typer(serve_cli.app, name="read")
+
+try:
     from wikimind.eval import cli as eval_cli
 except ModuleNotFoundError as exc:
     if exc.name not in {"wikimind.eval", "wikimind.eval.cli"}:
