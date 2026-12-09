@@ -2,8 +2,10 @@
 
 WikiMind (product concept: Compendium) compiles source documents into a
 persistent, versioned, source-tracked knowledge graph in Postgres. Stage 1 is
-a Python library, a Typer CLI, and Postgres. There is no web UI, auth, or graph
-view in this stage.
+a Python library, a Typer CLI, and Postgres. The product surface has no web UI,
+auth, or graph view (D14); local-only developer interfaces exist in
+`src/wikimind/webapp/` (FastAPI) and `web/` (Next.js workspace demo), neither
+with auth (D15).
 
 `DECISIONS.md` is the governing decision log. `PROJECT.md` and
 `V0_PROTOCOL.md` are read-only governance; `docs/contracts/schema.md` is the
@@ -11,10 +13,15 @@ database contract. Do not edit any of those files from a lane branch.
 
 ## Prerequisites
 
-- Python 3.11 or newer.
-- A local PostgreSQL 18 server on `localhost:5432` with pgvector installed
-  (see <https://github.com/pgvector/pgvector> for platform packages).
-  Docker is not used locally; CI runs Postgres in a GitHub service container.
+- CPython **3.11.x** (`pyproject.toml` pins `>=3.11,<3.12`; 3.12+ shifts the
+  pinned golden digests).
+- A local PostgreSQL server on `localhost:5432` with pgvector installed
+  (see <https://github.com/pgvector/pgvector> for platform packages). The local
+  dev target is PostgreSQL 18; the schema supports 14+, and CI/Docker use
+  `pgvector/pgvector:pg16`.
+- Docker is not required for local development; an optional local/demo Docker
+  stack for the web prototype lives in `compose.yaml` + `docker/README.md`
+  (Lane 21). CI runs Postgres in a GitHub service container.
 - Role `wikimind` (non-superuser, with `CREATEDB`). Because the role cannot
   run `CREATE EXTENSION`, a template database `wikimind_template` (owner
   `wikimind`, `vector` installed, `IS_TEMPLATE`) carries the extension:
@@ -102,7 +109,7 @@ Run lint and tests before handing a lane back:
 .\.venv\Scripts\python.exe -m pytest
 ```
 
-## Local web interface prototype (Lane 17)
+## Local web interface prototype (Lane 17; extended by CRM-1)
 
 A small, **local-only** browser surface for exploring a compiled wiki. It is a
 prototype, not the Stage 1 product interface: **no auth, no multi-user support**,
@@ -139,25 +146,47 @@ shadow-cost ledger), `WIKIMIND_WEB_UPLOAD_DIR` (default
 
 The pages:
 
-- **Documents** (`/documents`) — lists the sandbox corpus with each document's
-  title, canonical slug, claim count, SHA-256 prefix, parser, and source path.
-  It reads only claim counts; raw source text is never shown.
+- **Home** (`/`) and **documents** (`/documents`) — the sandbox corpus with each
+  document's title, canonical slug, claim count, SHA-256 prefix, parser, and
+  source path. It reads only claim counts; raw source text is never shown.
 - **Add** (`/add`) — upload a source (base64 JSON from plain JS) or select a
   file already in the upload directory. The file is saved as a new immutable
   copy, registered under the project writer lock, and compiled through the
   existing five-stage pipeline. A job page polls `/add/<id>/progress` and shows
-  the analyze → write → judge stage log, then the shadow cost and claim count.
+  the parse → register → analyze → write → judge → commit stage log, then the
+  shadow cost and claim count.
 - **Ask** (`/ask`) — asks one question through the existing QA pipeline. Every
   citation is a link to `/claims/<uuid>`, which shows the underlying claim, its
   anchor quote, trust status, and source document. When the composer sets
   `sufficient: false`, the page says **Evidence insufficient** and shows the
   relevant claims; it is not rendered as an error and nothing is fabricated.
+- **CRM-1 JSON endpoints** (no HTML page of their own) — `/conversations`
+  (create/list/read), `/conversations/{id}/messages` (multi-turn ask),
+  `/conversations/{id}/proposals` and `/proposals/{id}/decide` (gated G1/G2
+  crystallisation), plus `/api/corpus`, `/api/documents`, and
+  `/api/claims/{id}` for the Next.js demo.
 
 Tests use FastAPI `TestClient` with an injected fake repository, asker, and
 ingestor, so they need no database, keys, or network:
 
 ```powershell
-.\.venv\Scripts\python.exe -m pytest tests/test_webapp.py
+.\.venv\Scripts\python.exe -m pytest tests/test_webapp.py tests/test_webapp_chat.py
+```
+
+### Next.js workspace demo (`web/`)
+
+A separate, local-only Next.js 16 / React 19 UI over the same FastAPI service.
+It is a developer demo, not the Stage 1 product interface and not the legacy
+prototype. In engine mode (the default) it calls `src/wikimind/webapp/` at
+`http://127.0.0.1:8000`; set `WIKIMIND_WEB_MODE=demo` for offline demo data and
+`WIKIMIND_ENGINE_URL` to point elsewhere. Its pages are `/` (ask), `/explore`,
+`/library`, `/files`, and `/history`; conversations live in `localStorage`.
+
+```powershell
+cd web
+npm install
+npm run dev        # http://localhost:3000
+npm test           # node test runner, no Python needed
 ```
 
 ## Worktree protocol
@@ -168,8 +197,13 @@ ingestor, so they need no database, keys, or network:
 | L1 parse | `..\WikiMind-L1` | `lane/1-parse` | `src/wikimind/parse/` |
 | L2 models | `..\WikiMind-L2` | `lane/2-models` | `src/wikimind/llm/` |
 | L3 compile | `..\WikiMind-L3` | `lane/3-compile` | `src/wikimind/compile/` |
-| L4 serve | `..\WikiMind-L4` | `lane/4-serve` | `src/wikimind/serve/` |
-| L5 integrity | `..\WikiMind-L5` | `lane/5-integrity` | `src/wikimind/integrity/` |
+| L4 index | `..\WikiMind-L4` | `lane/4-index` | `src/wikimind/index/` |
+| L5 versions | `..\WikiMind-L5` | `lane/5-versions` | `src/wikimind/render/` |
+
+This table is historical: the actual build extended the plan (`integrity/`
+landed with L8; lanes 18, 19 and 21 plus CRM-1 are merged, while Lane 20
+remains unmerged after its gate FAIL). `AGENTS.md` §7/§10 is the current lane
+record; `docs/lanes/PLAN.md` keeps the original plan.
 
 Rules for every lane:
 
@@ -179,7 +213,9 @@ Rules for every lane:
 - Use your own database (`wikimind_l0` for L0; test databases are per-session).
   Never point a test at another lane's database.
 - Make small present-tense commits, for example `db: add migration runner`.
-- Never force-push. Do not push lane branches; the human merges locally.
+- Never force-push or rewrite published history. The agent may commit and push
+  lane branches (Ruling 28(1)); merges into main and pushes of main are human
+  actions.
 - If blocked for about 30 minutes, commit WIP, report `BLOCKED`, and stop.
 
 ## Merge ritual (human)
@@ -202,16 +238,17 @@ Rules for every lane:
 4. Resolve conflicts in favour of the schema contract and decision log. Run
    the checks again after every resolution. Do not amend or force-push a shared
    branch.
-5. CI runs ruff and pytest against a `pgvector/pgvector:pg16` service with
-   `WIKIMIND_DB` set. Embedder tests use `pytest.importorskip`, and torch is not
-   installed in CI.
+5. CI runs ruff in its own job and pytest against a
+   `pgvector/pgvector:pg16` service with `WIKIMIND_DB` set. Embedder tests
+   inject a fake model and `sentence-transformers` is imported lazily, so torch
+   is not installed in CI.
 
 ## Lane map and gates
 
 `docs/lanes/PLAN.md` contains the condensed lane table and the two internal
-build gates. Gate A is the foundation gate after L0-L2; Gate B is the engine
-gate after L3-L5. Neither gate replaces the later evaluation in
-`V0_PROTOCOL.md` (D14).
+build gates. Gate A is the foundation gate; Gate B is the engine gate described
+there (its original L4=serve / L5=integrity split is historical). Neither gate
+replaces the later evaluation in `V0_PROTOCOL.md` (D14).
 
 ## Troubleshooting
 
