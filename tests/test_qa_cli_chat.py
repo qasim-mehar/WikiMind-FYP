@@ -16,6 +16,7 @@ import re
 from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
+import psycopg
 from index_seed import (
     basis_vector,
     seed_edge,
@@ -23,13 +24,16 @@ from index_seed import (
     seed_node,
     seed_node_version,
 )
+from psycopg.rows import dict_row
 from typer.testing import CliRunner
 
 from wikimind.chat.errors import ConversationNotFoundError
+from wikimind.chat.promote import propose_synthesis
 from wikimind.chat.store import (
     Conversation,
     ConversationBrief,
     Message,
+    SqlConversationStore,
     StoredCitation,
 )
 from wikimind.cli import app as root_app
@@ -856,3 +860,256 @@ def test_new_conversation_failure_leaves_empty_listed_row(db_conn, test_dsn, mon
     matching = [ln for ln in listing.stdout.splitlines() if str(conversation_id) in ln]
     assert len(matching) == 1
     assert matching[0].endswith(str(conversation_id)[:8])
+
+
+# --- P11: proposal review surface (conversations proposals ...) ----------------
+
+
+SUMMARY = "Rolling summary: the Transformer uses attention."
+
+
+def _seed_turns(test_dsn, project_id: UUID, count: int) -> Conversation:
+    """Create one conversation with ``count`` persisted turns (dict_row shape)."""
+
+    with psycopg.connect(test_dsn, autocommit=True, row_factory=dict_row) as chat_conn:
+        store = SqlConversationStore(chat_conn)
+        conversation = store.create_conversation(project_id)
+        for n in range(1, count + 1):
+            store.append_turn(
+                project_id,
+                conversation.id,
+                user_content=f"question {n}?",
+                turn_kind="standalone",
+                assistant_content=f"answer {n}",
+                standalone_question=f"question {n}?",
+                tier="A",
+                sufficient=True,
+            )
+    return conversation
+
+
+def _proposal_rows(test_dsn, proposal_id: UUID):
+    with psycopg.connect(test_dsn, autocommit=True, row_factory=dict_row) as conn:
+        return conn.execute(
+            "SELECT status, applied_node_id FROM chat_proposals WHERE id = %s",
+            (proposal_id,),
+        ).fetchone()
+
+
+def test_proposals_apply_summary_end_to_end(db_conn, test_dsn, monkeypatch, tmp_path):
+    name = _project_name()
+    project_id, claim_id, slug = _seed_case(db_conn, name)
+    db_conn.commit()
+    # 19 stored turns + the CLI turn below = the 20-turn G1 trigger in answer_turn.
+    conversation = _seed_turns(test_dsn, UUID(str(project_id)), 19)
+    llm = _install_shared_fakes(
+        monkeypatch, [_compose_payload(claim_id, slug), {"summary": SUMMARY}]
+    )
+    costs = str(tmp_path / "costs.jsonl")
+    base = ["--project", name, "--dsn", test_dsn, "--costs-path", costs]
+
+    turn = runner.invoke(root_app, ["ask", Q1, "--conversation", str(conversation.id), *base])
+    assert turn.exit_code == 0, turn.output
+    assert [call.call_site for call in llm.calls].count("qa.summarise") == 1
+
+    listing = runner.invoke(
+        root_app,
+        ["conversations", "proposals", "list", str(conversation.id), *base],
+    )
+    assert listing.exit_code == 0, listing.output
+    lines = listing.stdout.splitlines()
+    assert len(lines) == 1
+    assert "summary" in lines[0] and "pending" in lines[0] and "through seq 40" in lines[0]
+    proposal_id = UUID(lines[0].split()[0])
+
+    shown = runner.invoke(
+        root_app,
+        ["conversations", "proposals", "show", str(proposal_id), "--json", *base],
+    )
+    assert shown.exit_code == 0, shown.output
+    wire = json.loads(shown.stdout)
+    assert wire["id"] == str(proposal_id)
+    assert wire["kind"] == "summary" and wire["status"] == "pending"
+    assert wire["payload"]["summary_through_seq"] == 40
+    assert wire["payload"]["summary"] == SUMMARY
+    assert wire["applied_node_id"] is None
+
+    applied = runner.invoke(
+        root_app,
+        ["conversations", "proposals", "apply", str(proposal_id), *base],
+    )
+    assert applied.exit_code == 0, applied.output
+    assert f"applied: {proposal_id}" in applied.stdout
+    assert "summary_through_seq: 40" in applied.stdout
+    assert f"summary: {SUMMARY}" in applied.stdout
+
+    row = _proposal_rows(test_dsn, proposal_id)
+    assert row["status"] == "applied" and row["applied_node_id"] is not None
+
+    transcript = runner.invoke(root_app, ["conversations", "show", str(conversation.id), *base])
+    assert transcript.exit_code == 0, transcript.output
+    assert transcript.stdout.splitlines()[0] == f"summary: {SUMMARY}"
+
+    # Context now loads the summary instead of the 40 raw messages.
+    with psycopg.connect(test_dsn, autocommit=True, row_factory=dict_row) as chat_conn:
+        context = SqlConversationStore(chat_conn).load_context(
+            UUID(str(project_id)), conversation.id
+        )
+    assert context.summary == SUMMARY
+    assert context.messages == ()
+
+    # Applying twice is refused without minting anything twice.
+    again = runner.invoke(
+        root_app,
+        ["conversations", "proposals", "apply", str(proposal_id), *base],
+    )
+    assert again.exit_code == 2
+
+    unknown = runner.invoke(root_app, ["conversations", "proposals", "apply", str(uuid4()), *base])
+    assert unknown.exit_code == 2
+
+
+def test_proposals_list_all_show_and_reject(db_conn, test_dsn, tmp_path):
+    name = _project_name()
+    project_id, _claim_id, _slug = _seed_case(db_conn, name)
+    db_conn.commit()
+    conversation = _seed_turns(test_dsn, UUID(str(project_id)), 1)
+    with psycopg.connect(test_dsn, autocommit=True, row_factory=dict_row) as chat_conn:
+        proposal = SqlConversationStore(chat_conn).create_proposal(
+            UUID(str(project_id)),
+            conversation.id,
+            kind="summary",
+            payload={"summary": "s", "summary_through_seq": 2, "memory_node_id": None},
+        )
+    costs = str(tmp_path / "costs.jsonl")
+    base = ["--project", name, "--dsn", test_dsn, "--costs-path", costs]
+
+    listed = runner.invoke(
+        root_app,
+        ["conversations", "proposals", "list", str(conversation.id), "--json", *base],
+    )
+    assert listed.exit_code == 0, listed.output
+    assert json.loads(listed.stdout)["proposals"][0]["id"] == str(proposal.id)
+
+    rejected = runner.invoke(
+        root_app,
+        [
+            "conversations",
+            "proposals",
+            "reject",
+            str(proposal.id),
+            "--reason",
+            "not now",
+            *base,
+        ],
+    )
+    assert rejected.exit_code == 0, rejected.output
+    assert f"rejected: {proposal.id}" in rejected.stdout
+    assert "reason: not now" in rejected.stdout
+    assert _proposal_rows(test_dsn, proposal.id)["status"] == "rejected"
+
+    # Default listing hides it; --all shows it.
+    pending = runner.invoke(
+        root_app, ["conversations", "proposals", "list", str(conversation.id), *base]
+    )
+    assert pending.exit_code == 0 and pending.stdout == ""
+    every = runner.invoke(
+        root_app,
+        ["conversations", "proposals", "list", str(conversation.id), "--all", *base],
+    )
+    assert every.exit_code == 0
+    assert "rejected" in every.stdout
+
+    shown = runner.invoke(root_app, ["conversations", "proposals", "show", str(proposal.id), *base])
+    assert shown.exit_code == 0
+    assert "status:        rejected" in shown.stdout
+
+
+def test_proposals_apply_g2_forged_payload_refused(db_conn, test_dsn, tmp_path):
+    """The citation gate is re-derived from stored messages at CLI apply time."""
+
+    name = _project_name()
+    project_id, claim_id, _slug = _seed_case(db_conn, name)
+    db_conn.commit()
+    conversation = _seed_turns(test_dsn, UUID(str(project_id)), 1)
+    with psycopg.connect(test_dsn, autocommit=True, row_factory=dict_row) as chat_conn:
+        proposal = SqlConversationStore(chat_conn).create_proposal(
+            UUID(str(project_id)),
+            conversation.id,
+            kind="synthesis",
+            payload={
+                "title": "Forged synthesis",
+                # In-project claim that this conversation never cited.
+                "claim_ids": [str(claim_id)],
+                "document_slugs": ["attn-crm6-fixture"],
+            },
+        )
+    costs = str(tmp_path / "costs.jsonl")
+    base = ["--project", name, "--dsn", test_dsn, "--costs-path", costs]
+
+    result = runner.invoke(
+        root_app, ["conversations", "proposals", "apply", str(proposal.id), *base]
+    )
+
+    assert result.exit_code == 2
+    assert "not a verified citation" in result.output
+    row = _proposal_rows(test_dsn, proposal.id)
+    assert row["status"] == "pending" and row["applied_node_id"] is None
+    with psycopg.connect(test_dsn, autocommit=True, row_factory=dict_row) as conn:
+        count = conn.execute(
+            "SELECT count(*) AS n FROM nodes WHERE project_id = %s AND node_type = 'synthetic'",
+            (UUID(str(project_id)),),
+        ).fetchone()["n"]
+    assert count == 0
+
+
+def test_proposals_apply_synthesis_end_to_end(db_conn, test_dsn, tmp_path):
+    """The positive G2 apply branch: synthetic node + ledger + version."""
+
+    name = _project_name()
+    project_id, claim_id, slug = _seed_case(db_conn, name)
+    db_conn.commit()
+    pid = UUID(str(project_id))
+    with psycopg.connect(test_dsn, autocommit=True, row_factory=dict_row) as chat_conn:
+        store = SqlConversationStore(chat_conn)
+        conversation = store.create_conversation(pid)
+        store.append_turn(
+            pid,
+            conversation.id,
+            user_content="what is known?",
+            turn_kind="standalone",
+            assistant_content="Attention is used.",
+            standalone_question="what is known?",
+            tier="A",
+            sufficient=True,
+            citations=(StoredCitation(claim_id=str(claim_id), document_slug=slug),),
+        )
+        proposal = propose_synthesis(store, pid, conversation.id, title="Findings")
+    costs = str(tmp_path / "costs.jsonl")
+    base = ["--project", name, "--dsn", test_dsn, "--costs-path", costs]
+
+    applied = runner.invoke(
+        root_app, ["conversations", "proposals", "apply", str(proposal.id), *base]
+    )
+
+    assert applied.exit_code == 0, applied.output
+    assert f"applied: {proposal.id}" in applied.stdout
+    assert "kind:    synthesis" in applied.stdout
+    assert "title:   Findings" in applied.stdout
+    with psycopg.connect(test_dsn, autocommit=True, row_factory=dict_row) as conn:
+        row = conn.execute(
+            "SELECT status, applied_node_id FROM chat_proposals WHERE id = %s",
+            (proposal.id,),
+        ).fetchone()
+        assert row["status"] == "applied"
+        node_id = row["applied_node_id"]
+        blocks = conn.execute(
+            "SELECT count(*) AS n FROM ledger_blocks WHERE node_id = %s", (node_id,)
+        ).fetchone()["n"]
+        assert blocks == 1
+        version = conn.execute(
+            "SELECT rendered_text FROM node_versions WHERE node_id = %s AND version = 1",
+            (node_id,),
+        ).fetchone()
+    assert version["rendered_text"].startswith("Findings\n\n- The Transformer uses attention.")
+    assert f"({slug})" in version["rendered_text"]

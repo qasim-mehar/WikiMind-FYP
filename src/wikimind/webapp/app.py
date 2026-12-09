@@ -25,6 +25,7 @@ from ..chat.errors import (
     ConversationNotFoundError,
     PromotionRefusedError,
     ProposalNotFoundError,
+    SummaryWatermarkError,
 )
 from ..config import redact
 from ..llm.errors import WikiMindLLMError
@@ -245,6 +246,9 @@ def _error_response(exc: Exception) -> JSONResponse:
     if isinstance(exc, ProposalNotFoundError):
         return JSONResponse({"error": "proposal not found"}, status_code=404)
     if isinstance(exc, PromotionRefusedError):
+        status_code = 409
+    elif isinstance(exc, SummaryWatermarkError):
+        # A stale G1 watermark is a refusal (rebase failed), not a bad request.
         status_code = 409
     elif isinstance(exc, WebConfigError):
         status_code = 503

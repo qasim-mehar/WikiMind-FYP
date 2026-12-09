@@ -13,8 +13,10 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from uuid import UUID, uuid4
 
+import psycopg
 import pytest
 from fastapi.testclient import TestClient
+from psycopg.rows import dict_row
 
 from wikimind.chat.errors import (
     ChatStoreError,
@@ -27,13 +29,20 @@ from wikimind.chat.store import (
     Conversation,
     ConversationBrief,
     Message,
+    SqlConversationStore,
     StoredCitation,
 )
+from wikimind.llm import CostMeter, FakeLLM, InMemorySink
 from wikimind.qa.chat import INSUFFICIENT_ANSWER, ChatCitation, ChatTurnResult, tier_label_for
 from wikimind.qa.errors import AnswerGenerationError
 from wikimind.webapp.app import create_app
 from wikimind.webapp.config import WebConfig
-from wikimind.webapp.models import ClaimDetail, DocumentSummary, SelectableFile
+from wikimind.webapp.models import (
+    ClaimDetail,
+    DocumentSummary,
+    ProposalView,
+    SelectableFile,
+)
 from wikimind.webapp.service import SqlWebService
 
 PROJECT_ID = UUID("11111111-1111-4111-8111-111111111111")
@@ -713,15 +722,18 @@ def test_post_message_upstream_failure_502_and_redacted(tmp_path: Path) -> None:
     assert store.messages[UUID(conversation["id"])] == []
 
 
-def test_proposal_endpoints_stub_and_decide_rejected(tmp_path: Path) -> None:
+def test_proposal_endpoints_create_list_and_decide_rejected(tmp_path: Path) -> None:
     client, store, _service = make_client(tmp_path)
     conversation = create_conversation(client, "proposals")
     cid = UUID(conversation["id"])
 
-    # Generation is P7's; the stub refuses with the contract's 409 shape.
+    # Generation now runs the real gates: this conversation has no verified
+    # citations, so G2 refuses with the contract's 409 shape.
     refused = client.post(f"/conversations/{cid}/proposals", json={"kind": "synthesis"})
     assert refused.status_code == 409
     assert set(refused.json()) == {"error"}
+    assert "P7" not in refused.json()["error"]
+    assert store.list_proposals(PROJECT_ID, cid) == []
 
     bad_kind = client.post(f"/conversations/{cid}/proposals", json={"kind": "bogus"})
     assert bad_kind.status_code == 400
@@ -747,9 +759,6 @@ def test_proposal_endpoints_stub_and_decide_rejected(tmp_path: Path) -> None:
     assert view["applied_node_id"] is None
     assert view["decided_at"] is None
 
-    applied = client.post(f"/proposals/{seeded.id}/decide", json={"decision": "applied"})
-    assert applied.status_code == 409
-
     rejected = client.post(f"/proposals/{seeded.id}/decide", json={"decision": "rejected"})
     assert rejected.status_code == 200
     assert rejected.json()["status"] == "rejected"
@@ -772,6 +781,48 @@ def test_proposal_endpoints_stub_and_decide_rejected(tmp_path: Path) -> None:
 
     applied_unknown = client.post(f"/proposals/{uuid4()}/decide", json={"decision": "applied"})
     assert applied_unknown.status_code == 404
+
+
+class FakeProposalService:
+    """Minimal injected service for the HTTP apply/reject route contract."""
+
+    config = None
+
+    def __init__(self) -> None:
+        self.decisions: list[tuple[UUID, str]] = []
+
+    def decide_proposal(self, proposal_id: UUID, decision: str) -> ProposalView:
+        self.decisions.append((proposal_id, decision))
+        return ProposalView(
+            id=str(proposal_id),
+            conversation_id=str(uuid4()),
+            kind="summary",
+            status=decision,
+            payload={"summary_through_seq": 2},
+            applied_node_id=str(uuid4()) if decision == "applied" else None,
+            created_at=START,
+            decided_at=START,
+        )
+
+
+def test_proposal_apply_and_reject_http_with_fake_service() -> None:
+    service = FakeProposalService()
+    client = TestClient(create_app(service=service))
+    proposal_id = uuid4()
+
+    applied = client.post(f"/proposals/{proposal_id}/decide", json={"decision": "applied"})
+    assert applied.status_code == 200
+    body = applied.json()
+    assert body["status"] == "applied"
+    assert body["applied_node_id"] is not None
+    assert body["created_at"].endswith("Z")
+
+    rejected = client.post(f"/proposals/{proposal_id}/decide", json={"decision": "rejected"})
+    assert rejected.status_code == 200
+    assert rejected.json()["status"] == "rejected"
+    assert rejected.json()["applied_node_id"] is None
+
+    assert service.decisions == [(proposal_id, "applied"), (proposal_id, "rejected")]
 
 
 def test_tier_labels_on_read_path(tmp_path: Path) -> None:
@@ -877,3 +928,177 @@ def test_summary_present_in_get_but_null_in_list(tmp_path: Path) -> None:
     fetched = client.get(f"/conversations/{cid}").json()["conversation"]
     assert fetched["summary"] == "rolling summary of the work so far"
     assert fetched["summary_through_seq"] == 2
+
+
+# --- DB-backed proposal path (template-spawned DB; skips without WIKIMIND_DB) --
+
+
+def test_summary_proposal_create_and_apply_http_db_backed(test_dsn: str, tmp_path: Path) -> None:
+    """One real create -> apply round trip through HTTP and the SQL service."""
+
+    meter = CostMeter(InMemorySink())
+    drafter = FakeLLM(
+        [
+            {"summary": "Compact summary of two turns."},
+            {"summary": "Second summary."},
+        ],
+        meter=meter,
+    )
+    with psycopg.connect(test_dsn, autocommit=True, row_factory=dict_row) as conn:
+        project_id = UUID(
+            str(
+                conn.execute(
+                    "INSERT INTO projects (name) VALUES (%s) RETURNING id",
+                    (f"webapp-p11-{uuid4().hex[:8]}",),
+                ).fetchone()["id"]
+            )
+        )
+        store = SqlConversationStore(conn)
+        conversation = store.create_conversation(project_id, title="DB proposals")
+        for n in (1, 2):
+            store.append_turn(
+                project_id,
+                conversation.id,
+                user_content=f"question {n}?",
+                turn_kind="standalone",
+                assistant_content=f"answer {n}",
+                standalone_question=f"question {n}?",
+                tier="A",
+                sufficient=True,
+            )
+
+        config = WebConfig(
+            db_dsn=test_dsn,
+            project_ref="unused-for-chat",
+            costs_path=tmp_path / "costs.jsonl",
+            upload_dir=tmp_path / "uploads",
+            live=False,
+        )
+
+        def _no_chat(_conversation_id: UUID, _content: str) -> ChatTurnResult:
+            raise AssertionError("the proposal endpoints must not run a chat turn")
+
+        service = SqlWebService(
+            config,
+            repo=FakeRepo(),
+            conversation_store=store,
+            chat_asker=_no_chat,
+            chat_project_id=project_id,
+            promotion_drafter=drafter,
+            promotion_meter=meter,
+        )
+        client = TestClient(create_app(service=service))
+
+        created = client.post(
+            f"/conversations/{conversation.id}/proposals", json={"kind": "summary"}
+        )
+        assert created.status_code == 201, created.text
+        proposal = created.json()
+        assert proposal["status"] == "pending"
+        assert proposal["kind"] == "summary"
+
+        forged_node_id = uuid4()
+        applied = client.post(
+            f"/proposals/{proposal['id']}/decide",
+            json={"decision": "applied", "applied_node_id": str(forged_node_id)},
+        )
+        assert applied.status_code == 200, applied.text
+        body = applied.json()
+        assert body["status"] == "applied"
+        # The client-supplied node id is ignored (extra="ignore"); the link is
+        # always the node minted inside the apply transaction.
+        assert UUID(body["applied_node_id"]) != forged_node_id
+        node_id = UUID(body["applied_node_id"])
+        node = conn.execute(
+            "SELECT project_id, node_type FROM nodes WHERE id = %s", (node_id,)
+        ).fetchone()
+        assert node is not None
+        assert UUID(str(node["project_id"])) == project_id
+        assert node["node_type"] == "memory"
+
+        refreshed = store.get_conversation(project_id, conversation.id)
+        assert refreshed is not None
+        assert refreshed.summary_through_seq == 4
+        assert refreshed.summary == "Compact summary of two turns."
+
+        # A proposal overtaken by a later watermark refuses at apply (409) and
+        # stays pending with no second node.
+        for n in (3, 4):
+            store.append_turn(
+                project_id,
+                conversation.id,
+                user_content=f"question {n}?",
+                turn_kind="standalone",
+                assistant_content=f"answer {n}",
+                standalone_question=f"question {n}?",
+                tier="A",
+                sufficient=True,
+            )
+        second = client.post(
+            f"/conversations/{conversation.id}/proposals", json={"kind": "summary"}
+        )
+        assert second.status_code == 201, second.text
+        second_id = UUID(second.json()["id"])
+        store.append_turn(
+            project_id,
+            conversation.id,
+            user_content="question 5?",
+            turn_kind="standalone",
+            assistant_content="answer 5",
+            standalone_question="question 5?",
+            tier="A",
+            sufficient=True,
+        )
+        store.update_summary(
+            project_id,
+            conversation.id,
+            summary="manual newer summary",
+            summary_through_seq=10,
+        )
+        stale = client.post(f"/proposals/{second_id}/decide", json={"decision": "applied"})
+        assert stale.status_code == 409
+        assert store.get_proposal(project_id, second_id).status == "pending"
+
+        # The proposal (and its applied node) are invisible from another project.
+        other = UUID(
+            str(
+                conn.execute(
+                    "INSERT INTO projects (name) VALUES (%s) RETURNING id",
+                    (f"webapp-p11-other-{uuid4().hex[:8]}",),
+                ).fetchone()["id"]
+            )
+        )
+        assert store.get_proposal(other, UUID(proposal["id"])) is None
+
+
+def test_create_summary_proposal_live_guard_503(tmp_path: Path) -> None:
+    client, _store, _service = make_client(tmp_path, live=False)
+    conversation = create_conversation(client)
+
+    refused = client.post(
+        f"/conversations/{conversation['id']}/proposals", json={"kind": "summary"}
+    )
+
+    assert refused.status_code == 503
+    assert set(refused.json()) == {"error"}
+
+
+def test_create_synthesis_proposal_http_derives_title(tmp_path: Path) -> None:
+    client, _store, _service = make_client(tmp_path)
+    conversation = create_conversation(client, "  Findings on attention  ")
+    posted = client.post(
+        f"/conversations/{conversation['id']}/messages", json={"content": "what is known?"}
+    )
+    assert posted.status_code == 201
+
+    created = client.post(
+        f"/conversations/{conversation['id']}/proposals", json={"kind": "synthesis"}
+    )
+
+    assert created.status_code == 201, created.text
+    body = created.json()
+    assert body["kind"] == "synthesis"
+    assert body["status"] == "pending"
+    assert body["payload"]["title"] == "Findings on attention"
+    assert body["payload"]["claim_ids"] == [CLAIM_ID]
+    assert body["payload"]["document_slugs"] == ["attention-is-all-you-need"]

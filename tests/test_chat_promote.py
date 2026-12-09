@@ -741,3 +741,160 @@ def test_apply_rolls_back_on_post_mint_failure(
     assert updated.summary is None
     assert updated.summary_through_seq == 0
     assert store.get_proposal(project_id, proposal.id).status == "pending"
+
+
+# --- P11: rejection cadence + applied_node_id integrity -------------------------
+
+
+def test_propose_summary_after_rejection_waits_for_a_fresh_window(store, project_id) -> None:  # type: ignore[no-untyped-def]
+    conv = store.create_conversation(project_id)
+    _turn(store, project_id, conv.id, 1)
+    _turn(store, project_id, conv.id, 2)
+    meter = CostMeter(InMemorySink())
+    proposal = propose_summary(
+        store,
+        project_id,
+        conv.id,
+        drafter=_fake_drafter([{"summary": "first"}], meter),
+        meter=meter,
+    )
+    decide_proposal(store, project_id, proposal.id, decision="rejected")
+
+    # Nothing new: refused before any LLM call (an empty script would raise).
+    with pytest.raises(PromotionRefusedError):
+        propose_summary(store, project_id, conv.id, drafter=_fake_drafter([], meter), meter=meter)
+
+    # One new turn is not a fresh trigger window.
+    _turn(store, project_id, conv.id, 3)
+    with pytest.raises(PromotionRefusedError):
+        propose_summary(store, project_id, conv.id, drafter=_fake_drafter([], meter), meter=meter)
+
+    # After SUMMARY_TRIGGER_TURNS new assistant turns, regeneration resumes.
+    for n in range(4, 23):
+        _turn(store, project_id, conv.id, n)
+    again = propose_summary(
+        store,
+        project_id,
+        conv.id,
+        drafter=_fake_drafter([{"summary": "second"}], meter),
+        meter=meter,
+    )
+    assert again.status == "pending"
+    assert again.payload["summary"] == "second"
+    assert again.payload["summary_through_seq"] > proposal.payload["summary_through_seq"]
+
+
+def test_propose_summary_explicit_regenerate_bypasses_rejection_cooldown(store, project_id) -> None:  # type: ignore[no-untyped-def]
+    conv = store.create_conversation(project_id)
+    _turn(store, project_id, conv.id, 1)
+    meter = CostMeter(InMemorySink())
+    proposal = propose_summary(
+        store,
+        project_id,
+        conv.id,
+        drafter=_fake_drafter([{"summary": "first"}], meter),
+        meter=meter,
+    )
+    decide_proposal(store, project_id, proposal.id, decision="rejected")
+
+    explicit = propose_summary(
+        store,
+        project_id,
+        conv.id,
+        drafter=_fake_drafter([{"summary": "retried"}], meter),
+        meter=meter,
+        regenerate=True,
+    )
+    assert explicit.payload["summary"] == "retried"
+
+
+def test_applied_node_id_is_minted_in_the_proposal_project(store, project_id, chat_conn) -> None:  # type: ignore[no-untyped-def]
+    conv = store.create_conversation(project_id)
+    _turn(store, project_id, conv.id, 1)
+    meter = CostMeter(InMemorySink())
+    proposal = propose_summary(
+        store,
+        project_id,
+        conv.id,
+        drafter=_fake_drafter([{"summary": SUMMARY_TEXT}], meter),
+        meter=meter,
+    )
+
+    decided = apply_proposal(store, project_id, proposal.id)
+
+    assert decided.applied_node_id is not None
+    node = chat_conn.execute(
+        "SELECT project_id FROM nodes WHERE id = %s", (decided.applied_node_id,)
+    ).fetchone()
+    assert node is not None
+    assert UUID(str(node["project_id"])) == project_id
+
+    # A proposal is invisible from any other project, so it cannot be applied
+    # there (and applied_node_id can never be written cross-project).
+    other = _make_project(chat_conn)
+    with pytest.raises(ProposalNotFoundError):
+        apply_proposal(store, other, proposal.id)
+
+
+def test_apply_synthesis_refuses_payload_over_the_claim_cap(store, project_id) -> None:  # type: ignore[no-untyped-def]
+    conv = store.create_conversation(project_id)
+    _turn(store, project_id, conv.id, 1)
+    proposal = store.create_proposal(
+        project_id,
+        conv.id,
+        kind="synthesis",
+        payload={
+            "title": "Too many",
+            "claim_ids": [str(uuid.uuid4()) for _ in range(51)],
+            "document_slugs": [],
+        },
+    )
+
+    with pytest.raises(PromotionRefusedError):
+        apply_proposal(store, project_id, proposal.id)
+
+    assert store.get_proposal(project_id, proposal.id).status == "pending"
+
+
+def test_apply_proposal_rejects_malformed_uuid_arguments(store, project_id) -> None:  # type: ignore[no-untyped-def]
+    conv = store.create_conversation(project_id)
+    _turn(store, project_id, conv.id, 1)
+    proposal = store.create_proposal(
+        project_id,
+        conv.id,
+        kind="summary",
+        payload={"summary": "s", "summary_through_seq": 2, "memory_node_id": None},
+    )
+
+    with pytest.raises(ChatStoreError):
+        apply_proposal(store, "not-a-uuid", proposal.id)
+    with pytest.raises(ProposalNotFoundError):
+        apply_proposal(store, project_id, "not-a-uuid")
+
+
+def test_require_project_node_rejects_cross_project(chat_conn, project_id) -> None:  # type: ignore[no-untyped-def]
+    from wikimind.chat.promote import _require_project_node
+
+    own = UUID(
+        str(
+            chat_conn.execute(
+                "INSERT INTO nodes (project_id, slug, node_type) "
+                "VALUES (%s, %s, 'memory') RETURNING id",
+                (project_id, f"own-{uuid.uuid4().hex[:8]}"),
+            ).fetchone()["id"]
+        )
+    )
+    other = _make_project(chat_conn)
+    foreign = UUID(
+        str(
+            chat_conn.execute(
+                "INSERT INTO nodes (project_id, slug, node_type) "
+                "VALUES (%s, %s, 'memory') RETURNING id",
+                (other, f"foreign-{uuid.uuid4().hex[:8]}"),
+            ).fetchone()["id"]
+        )
+    )
+
+    _require_project_node(chat_conn, project_id, own)  # same project: fine
+    with pytest.raises(ChatStoreError):
+        _require_project_node(chat_conn, project_id, foreign)

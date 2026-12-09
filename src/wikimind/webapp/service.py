@@ -18,6 +18,14 @@ from ..chat.errors import (
     EmptyMessageError,
     PromotionRefusedError,
     ProposalNotFoundError,
+    SummaryWatermarkError,
+)
+from ..chat.promote import (
+    decide_proposal as decide_chat_proposal,
+)
+from ..chat.promote import (
+    propose_summary,
+    propose_synthesis,
 )
 from ..chat.store import (
     MAX_USER_TEXT_CHARS,
@@ -34,6 +42,7 @@ from ..db.connection import connect
 from ..llm.cost import CostMeter, JsonlCostSink
 from ..llm.embedder import FakeEmbedder, SentenceTransformerEmbedder
 from ..llm.gemini import GeminiClient
+from ..llm.protocols import LLMClient
 from ..llm.secrets import load_dotenv
 from ..qa.chat import ChatCitation, ChatTurnResult, answer_turn, tier_label_for
 from ..qa.cli import QA_BASE_DELAY, QA_TIMEOUT_S
@@ -128,6 +137,8 @@ class SqlWebService:
         conversation_store: ConversationStore | None = None,
         chat_asker: ChatAsker | None = None,
         chat_project_id: UUID | None = None,
+        promotion_drafter: LLMClient | None = None,
+        promotion_meter: CostMeter | None = None,
     ) -> None:
         self.config = config
         self.repo: Repository = repo if repo is not None else SqlRepository(config)
@@ -150,6 +161,12 @@ class SqlWebService:
         self._conversation_store = conversation_store
         self._chat_asker: ChatAsker = chat_asker if chat_asker is not None else self._chat_live
         self._chat_project_id = chat_project_id or uuid4()
+        # Proposal generation calls the drafter lock-free (D9); tests inject
+        # the keyless fake pair, production builds them lazily per request.
+        if (promotion_drafter is None) != (promotion_meter is None):
+            raise ValueError("promotion_drafter and promotion_meter must be injected together")
+        self._promotion_drafter = promotion_drafter
+        self._promotion_meter = promotion_meter
 
     def list_documents(self) -> list[DocumentSummary]:
         return self.repo.list_documents()
@@ -199,6 +216,44 @@ class SqlWebService:
             yield SqlConversationStore(conn), project.id
         finally:
             conn.close()
+
+    @staticmethod
+    def _drafter(meter: CostMeter) -> GeminiClient:
+        """The pinned drafter, shared by chat, ask and proposal generation."""
+
+        return GeminiClient(
+            meter=meter,
+            temperature=0.0,
+            base_delay=QA_BASE_DELAY,
+            timeout=QA_TIMEOUT_S,
+        )
+
+    def _promotion_clients(self) -> tuple[LLMClient, CostMeter]:
+        """Injected fake pair in tests; the real metered clients otherwise."""
+
+        if self._promotion_drafter is not None and self._promotion_meter is not None:
+            return self._promotion_drafter, self._promotion_meter
+        self.config.require_live()
+        load_dotenv()
+        meter = CostMeter(JsonlCostSink(self.config.costs_path))
+        return self._drafter(meter), meter
+
+    @staticmethod
+    def _synthesis_title(
+        store: ConversationStore, project_id: UUID, conversation: StoredConversation
+    ) -> str:
+        """The §d.2 display-title algorithm (the frozen request has no title)."""
+
+        raw = conversation.title or ""
+        if not raw.strip():
+            for message in store.list_messages(project_id, conversation.id, limit=200):
+                if message.role == "user" and message.content.strip():
+                    raw = message.content
+                    break
+        collapsed = " ".join(raw.split())
+        if not collapsed:
+            return str(conversation.id)[:8]
+        return collapsed[:80] + ("…" if len(collapsed) > 80 else "")
 
     def create_conversation(self, title: str = "") -> ConversationView:
         with self._chat_store() as (store, project_id):
@@ -262,15 +317,40 @@ class SqlWebService:
         )
 
     def create_proposal(self, conversation_id: UUID, kind: str) -> ProposalView:
-        """Stub until P7 wires generation (§f.4): existence is checked, then refused."""
+        """Generate a G1/G2 proposal through the shared library gates (§f.4).
 
+        The frozen HTTP request carries only ``kind``, so a synthesis title is
+        derived server-side from the conversation's display title (explicit
+        title, else first user message, else short id).
+        """
+
+        if kind not in ("summary", "synthesis"):
+            raise ChatStoreError("kind must be 'summary' or 'synthesis'")
         with self._chat_store() as (store, project_id):
             conversation = store.get_conversation(project_id, conversation_id)
             if conversation is None or conversation.status != "active":
                 raise ConversationNotFoundError(f"conversation {conversation_id} not found")
-        raise PromotionRefusedError(
-            "proposal generation is not wired yet; promotion lands with P7 (chat.promote)"
-        )
+            if kind == "summary":
+                drafter, meter = self._promotion_clients()
+                proposal = propose_summary(
+                    store,
+                    project_id,
+                    conversation_id,
+                    drafter=drafter,
+                    meter=meter,
+                    # An HTTP create is an explicit user request, so a prior
+                    # rejection does not throttle it (the automatic turn hook
+                    # still is; see chat.promote._guard_rejected_summary).
+                    regenerate=True,
+                )
+            else:
+                proposal = propose_synthesis(
+                    store,
+                    project_id,
+                    conversation_id,
+                    title=self._synthesis_title(store, project_id, conversation),
+                )
+        return self._proposal_view(proposal)
 
     def list_proposals(self, conversation_id: UUID) -> tuple[ProposalView, ...]:
         with self._chat_store() as (store, project_id):
@@ -280,7 +360,7 @@ class SqlWebService:
         return tuple(self._proposal_view(proposal) for proposal in proposals)
 
     def decide_proposal(self, proposal_id: UUID, decision: str) -> ProposalView:
-        """Rejects delegate to the store; applying is stubbed until P7 (§f.4)."""
+        """Reject through the store; apply through the revalidating library path."""
 
         if decision not in ("applied", "rejected"):
             raise ChatStoreError("decision must be 'applied' or 'rejected'")
@@ -297,16 +377,17 @@ class SqlWebService:
                 raise PromotionRefusedError(
                     f"proposal {proposal_id} is not pending (status {proposal.status!r})"
                 )
-            if decision == "applied":
-                raise PromotionRefusedError(
-                    "applying proposals is not wired yet; promotion lands with P7 (chat.promote)"
-                )
             try:
-                decided = store.decide_proposal(project_id, proposal_id, decision=decision)
-            except (ConversationNotFoundError, ProposalNotFoundError):
+                decided = decide_chat_proposal(store, project_id, proposal_id, decision=decision)
+            except (
+                PromotionRefusedError,
+                SummaryWatermarkError,
+                ProposalNotFoundError,
+                ConversationNotFoundError,
+            ):
                 raise
             except ChatStoreError as exc:
-                # Existence/pending were just verified above, so a store
+                # Existence/pending were just verified above, so a plain store
                 # failure here is infrastructural, not a refusal (→ 502).
                 raise RuntimeError(f"could not decide proposal: {exc}") from exc
         return self._proposal_view(decided)
@@ -400,12 +481,7 @@ class SqlWebService:
         load_dotenv()
         meter = CostMeter(JsonlCostSink(self.config.costs_path))
         embedder, _retrieval_note = build_embedder(self.config, meter)
-        drafter = GeminiClient(
-            meter=meter,
-            temperature=0.0,
-            base_delay=QA_BASE_DELAY,
-            timeout=QA_TIMEOUT_S,
-        )
+        drafter = self._drafter(meter)
         conn = connect(self.config.db_dsn, row_factory=dict_row, autocommit=True)
         try:
             project = resolve_project(conn, self.config.project_ref)
@@ -446,12 +522,7 @@ class SqlWebService:
         load_dotenv()
         meter = CostMeter(JsonlCostSink(self.config.costs_path))
         embedder, retrieval_note = build_embedder(self.config, meter)
-        drafter = GeminiClient(
-            meter=meter,
-            temperature=0.0,
-            base_delay=QA_BASE_DELAY,
-            timeout=QA_TIMEOUT_S,
-        )
+        drafter = self._drafter(meter)
         conn = connect(self.config.db_dsn, row_factory=dict_row, autocommit=True)
         try:
             project = resolve_project(conn, self.config.project_ref)
